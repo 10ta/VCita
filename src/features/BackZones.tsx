@@ -52,8 +52,14 @@ export function splitEntry(raw: string): Entry {
 }
 
 /** 一串条目：；分隔；没有中文的一条再按 、 分（attraper la grippe、le vaccin contre la grippe） */
-const items = (s: string) => attachZh(s.split(/[；;]/).map((x) => x.trim()).filter(Boolean)
-  .flatMap((x) => (HAN.test(x) ? [x] : x.split('、').map((y) => y.trim()).filter(Boolean))));
+/** 一段里只有末尾括号是中文（stupéfait、médusé、sidéré（同表达群「惊呆了」））：括号是整串的备注，前面照样按 、 拆开 */
+const TAIL_NOTE = /^([^（(]*?)\s*[（(]([^）)]*)[）)]\s*$/;
+const splitList = (x: string): string[] => {
+  const m = TAIL_NOTE.exec(x);
+  if (m && !HAN.test(m[1]) && m[1].includes('、')) return m[1].split('、').map((y) => y.trim()).filter(Boolean);
+  return HAN.test(x) ? [x] : x.split('、').map((y) => y.trim()).filter(Boolean);
+};
+const items = (s: string) => attachZh(s.split(/[；;]/).map((x) => x.trim()).filter(Boolean).flatMap(splitList));
 
 const LATIN = /[A-Za-zÀ-ÖØ-öø-ÿŒœ]/;
 /** 拆开后没有法语的一段是上一条中文义的一部分（éprouver 感受；考验）：并回上一条 */

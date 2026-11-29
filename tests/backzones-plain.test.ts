@@ -21,3 +21,10 @@ describe('替代说法的笔记内来源', () => {
     expect(z.use.map((e) => e.fr)).toEqual(['sortir de ses gonds']);
   });
 });
+
+describe('补充里一串近义带末尾备注', () => {
+  it('stupéfait、médusé、sidéré（同表达群「惊呆了」）：按 、 拆开，备注不当成说法', () => {
+    const z = backZones(note({ extra: '近义：stupéfait、médusé、sidéré、ne pas en revenir（同表达群「惊呆了」）' }));
+    expect(z.alt.map((a) => a.fr)).toEqual(['stupéfait', 'médusé', 'sidéré', 'ne pas en revenir']);
+  });
+});

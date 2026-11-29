@@ -59,3 +59,12 @@ describe('生成脚本', () => {
     expect(out).not.toContain('rare');
   });
 });
+
+describe('级别只标单个实词', () => {
+  it('多词表达不标级别', () => {
+    const lv = parseLevels('ne\tA1\npas\tA1\nrevenir\tA1\nstupéfait\tC1');
+    const out = altsOf(note({ lemma: 'figé', alts: [{ fr: 'ne pas en revenir', kind: '平替' }, { fr: 'stupéfait', kind: '平替' }] }), [], { levels: lv });
+    expect(out.find((a) => a.fr === 'ne pas en revenir')?.level).toBeNull();
+    expect(out.find((a) => a.fr === 'stupéfait')?.level).toBe('C1');
+  });
+});

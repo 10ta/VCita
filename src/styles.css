@@ -605,8 +605,10 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .z-neq { color: var(--z-warn); font-weight: 400; padding: 0 2px; }
 .z-src-list { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; color: #a9a7a4; }
 /* 替代说法：类型小标签 + 法语 + 级别 + 在库；✗ 不再显示、＋ 放进摘句篮（悬停才显眼） */
-.z-alt-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.alt-kind { flex: none; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid #3a3a42; color: #a9a7a4; }
+/* 一行内排：标签、法语、级别、按钮跟着文字走，法语长了整行一起换行，标签不会单独占一行 */
+.z-alt-line { display: block; }
+.z-alt-line > * + * { margin-left: 6px; }
+.alt-kind { display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 5px; border-radius: 4px; border: 1px solid #3a3a42; color: #a9a7a4; vertical-align: 1px; }
 .alt-kind.k-下位 { color: #7dc9a0; border-color: #2f5a44; } .alt-kind.k-平替 { color: #8fb4e0; border-color: #2f4560; }
 .alt-kind.k-近义 { color: #a9a7a4; } .alt-kind.k-上位 { color: #e0b070; border-color: #5a4424; }
 .alt-lv { font-family: var(--mono); font-size: 10.5px; color: #6c6c72; }

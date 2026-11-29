@@ -5,7 +5,7 @@
 //   表达群  同群的其他笔记（能互换 = 平替）
 //   RL-fr   Réseau Lexical du Français 按义项分开的同义关系：Syn⊂（更宽）= 下位，Syn = 平替，Syn∩ = 近义，Syn⊃（更窄、更强）= 上位。
 //           一个词有几个义项时，用卡片的例句和各义项例句里的关键词比对；判不出来就不用（宁缺毋滥）
-// 每类最多三条。每个说法再标 CEFR 级别（FLELex，按词里最难的那个词）和「在库」（词库里有这条笔记，点了能看）。
+// 每类最多三条。单个实词的说法再标 CEFR 级别（FLELex）和「在库」（词库里有这条笔记，点了能看）。
 // 点了 ✗ 的记进 note.altNo，以后不再显示。
 import type { Note } from '../schema';
 import type { Levels, RlIndex, RlKind } from '../lib/alts';
@@ -90,7 +90,9 @@ export function altsOf(note: N, notes: readonly N[], data: { rl?: RlIndex | null
     const k = altKey(a.fr);
     if (!k || k === own || no.has(k) || seen.has(k)) continue;
     const hit = deck.get(k);
-    const level = levelOf(a.fr, data.levels, data.lemmatize);
+    // 级别只标单个实词的说法：多词表达按最难的词算没有意义（ne pas en revenir 每个词都是 A1）
+    const single = altKey(a.fr).replace(/^(se |s')/, '').split(/[\s']+/).filter(Boolean).length === 1;
+    const level = single ? levelOf(a.fr, data.levels, data.lemmatize) : null;
     const item: AltItem = { fr: a.fr, kind: a.kind, source: a.source, level };
     if (hit && hit.id !== note.id) { item.noteId = hit.id; item.zh = firstMeaning(hit); }
     else if (a.zh) item.zh = a.zh;
