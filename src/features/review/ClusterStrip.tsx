@@ -42,21 +42,27 @@ export const firstMeaning = (n: Note) =>
 
 const TYPE: Partial<Record<Card['type'], string>> = { production: '产出', recognition: '认读' };
 
+/** 同群里已经学过（进了复习）的说法：它们在替代说法区里先遮住、做回忆；还没学的直接作为平替列出来 */
+export function learnedMates(note: Pick<Note, 'id' | 'cluster'>, notes: Note[], cards: Card[], shown = ''): Note[] {
+  const learned = new Set(cards.filter((c) => !c.deleted && c.state !== 'new').map((c) => c.noteId));
+  return clusterMates(note, notes, shown).filter((m) => learned.has(m.id)).slice(0, MAX);
+}
+
 /**
- * 表达群：背面只告诉「这个意思还有几种说法」，不给任何提示，先自己纯回忆。
+ * 表达群：放在背面「替代说法」区的最上面。只告诉「这个意思还有几种说法」，不给任何提示，先自己纯回忆。
  * 点「看答案」就算做了这次回想：每行先是淡红「没想起 → 明天」（还没生效），想起来的点一下变绿，立即往后推（再点撤回）；
- * 翻到下一张卡时，没点绿的才按「没想起来」生效（那张卡提前到明天）。不点「看答案」什么都不记
+ * 翻到下一张卡时，没点绿的才按「没想起来」生效（那张卡提前到明天）。不点「看答案」什么都不记。
+ * 还没学的同群说法不在这里：替代说法区直接把它们作为平替列出来（没学过，谈不上回忆）
  */
 export function ClusterStrip({ note, notes, cards, shown = '', recKey = '' }: { note: Note; notes: Note[]; cards: Card[]; shown?: string; recKey?: string }) {
   const name = note.cluster?.trim();
   if (!name) return null;
-  const mates = clusterMates(note, notes, shown);
-  if (!mates.length) return null;
-  const learned = new Set(cards.filter((c) => !c.deleted && c.state !== 'new').map((c) => c.noteId));
-  return <Strip key={`${note.id}|${recKey}`} recKey={recKey} name={name} known={mates.filter((m) => learned.has(m.id)).slice(0, MAX)} fresh={mates.filter((m) => !learned.has(m.id))} />;
+  const known = learnedMates(note, notes, cards, shown);
+  if (!known.length) return null;
+  return <Strip key={`${note.id}|${recKey}`} recKey={recKey} name={name} known={known} />;
 }
 
-function Strip({ name, known, fresh, recKey }: { name: string; known: Note[]; fresh: Note[]; recKey: string }) {
+function Strip({ name, known, recKey }: { name: string; known: Note[]; recKey: string }) {
   // 撤销回来的：恢复翻页前的状态
   const [init] = useState(() => { const r = restores.get(recKey); restores.delete(recKey); return r ?? null; });
   const [open, setOpen] = useState(init?.open ?? false);
@@ -116,24 +122,14 @@ function Strip({ name, known, fresh, recKey }: { name: string; known: Note[]; fr
     return <span className="cl-out">{text}</span>;
   };
 
-  const freshLine = fresh.length > 0 && (
-    <ul className="cl-fresh">{fresh.slice(0, MAX).map((m) => (
-      <li key={m.id} className="cluster-mate is-new"><span className="cl-mean">{firstMeaning(m)}</span><span className="muted">还没学</span></li>
-    ))}</ul>
-  );
-
   return (
     <div className="cluster small">
       <div className="cluster-head">
-        <span className="muted">表达群 · </span><b>{name}</b>
-        {known.length > 0
-          ? <span className="muted"> · 还有 <b className="cl-count">{known.length}</b> 种说法你学过{fresh.length ? `（另有 ${fresh.length} 种还没学）` : ''}{open ? '，想起来的点一下变绿；没点的明天再练' : '，先在心里说出来'}</span>
-          : <span className="muted"> · 另有 {fresh.length} 种说法，都还没学</span>}
+        <span className={`alt-kind k-平替`} title="同表达群：能互相替换的说法">平替</span>
+        <span className="muted"> 表达群「{name}」还有 <b className="cl-count">{known.length}</b> 种你学过的说法{open ? '：想起来的点一下变绿，没点的明天再练' : '，先在心里说出来'}</span>
+        {!open && <button type="button" className="pill cl-reveal" title="看了答案就算做了这次回想：没点绿的明天再练" onClick={reveal}>看答案</button>}
       </div>
-      {known.length > 0 && !open && (
-        <button type="button" className="pill" title="看了答案就算做了这次回想：没点绿的明天再练" onClick={reveal}>看答案</button>
-      )}
-      {known.length > 0 && open && (
+      {open && (
         <ul>
           {known.map((m) => {
             const got = ok.has(m.id);
@@ -152,7 +148,6 @@ function Strip({ name, known, fresh, recKey }: { name: string; known: Note[]; fr
           })}
         </ul>
       )}
-      {(known.length === 0 || open) && freshLine}
     </div>
   );
 }

@@ -215,7 +215,8 @@ function AltList({ list, onNo, onClip }: { list: AltItem[]; onNo?: (a: AltItem) 
   );
 }
 
-export function BackZones({ note, heads, famExtra = [], notes }: { note: Note; heads: ZoneHeads; famExtra?: Entry[]; notes?: Note[] }) {
+/** cluster：表达群的回忆练习（复习页给），放在替代说法区最上面；hideIds：已经在回忆练习里的说法，列表里不再列出（否则直接露了答案） */
+export function BackZones({ note, heads, famExtra = [], notes, cluster, hideIds }: { note: Note; heads: ZoneHeads; famExtra?: Entry[]; notes?: Note[]; cluster?: ReactNode; hideIds?: ReadonlySet<string> }) {
   const z = backZones(note);
   // 词族 = 手写的词族线索 + 库里同词族的卡（关联引擎算出，已经写在线索里的不重复）
   const cue = new Set(z.fam.flatMap((e) => e.fr.toLowerCase().split(/[^a-zà-ÿœæ-]+/)));
@@ -223,7 +224,8 @@ export function BackZones({ note, heads, famExtra = [], notes }: { note: Note; h
   const rl = useRlAlts(true);
   const levels = useLevels(true);
   const dict = useFrDictCtx();
-  const alts = altsOf(note, notes ?? [note], { rl, levels, lemmatize: dict ? (w) => lemmaCandidates(dict, null, w) : undefined }, z.alt);
+  const alts = altsOf(note, notes ?? [note], { rl, levels, lemmatize: dict ? (w) => lemmaCandidates(dict, null, w) : undefined }, z.alt)
+    .filter((a) => !(a.noteId && hideIds?.has(a.noteId)));
   const reject = (a: AltItem) => void updateNote(note.id, { altNo: [...new Set([...(note.altNo ?? []), altKey(a.fr)])] }).then(() => toast(`以后不再显示「${a.fr}」`));
   const clip = (a: AltItem) => void addClip({ kind: 'expr', text: a.fr, context: note.sentence.replace(/\{\{(.*?)(::.*?)?\}\}/g, '$1'), source: `替代说法（${note.lemma}）` })
     .then((r) => toast(r.existed ? '摘句篮里已经有这一条了' : `已把「${a.fr}」放进摘句篮（添加 → 摘句篮）`));
@@ -246,7 +248,9 @@ export function BackZones({ note, heads, famExtra = [], notes }: { note: Note; h
           </div>
         )}
         <div className="z-grid">
-          <Zone k="alt" count={alts.length}>{alts.length ? <AltList list={alts} onNo={reject} onClip={clip} /> : null}</Zone>
+          <Zone k="alt" count={alts.length + (hideIds?.size ?? 0)}>
+            {alts.length || cluster ? <>{cluster}{alts.length > 0 && <AltList list={alts} onNo={reject} onClip={clip} />}</> : null}
+          </Zone>
           <Zone k="src">
             {hasSrc ? (
               <div className="z-src-list">

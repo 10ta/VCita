@@ -18,7 +18,7 @@ import { syncIfAuto } from '../../sync/engine';
 import { CardStats, cardView, SpeakBtn, TYPE_LABEL } from '../CardFace';
 import { BackZones, zoneHeadsOf } from '../BackZones';
 import { NoteEditor } from '../NoteEditor';
-import { ClusterStrip, undoClusterLeave } from './ClusterStrip';
+import { ClusterStrip, learnedMates, undoClusterLeave } from './ClusterStrip';
 import { Related, useFamilyEntries } from './Related';
 import { Fr, useFrDictCtx, useNoteFreqs } from '../FrText';
 import { diffWords, pickReference, summarize, type DiffOp } from '../../lib/diff';
@@ -431,8 +431,13 @@ export function ReviewPage({ deckId }: { deckId: string }) {
                       </button>
                     </div>
                   )}
-                  <BackZones note={note} heads={zoneHeadsOf(s)} famExtra={famExtra} notes={notes} />
-                  {notes && cards && <ClusterStrip note={note} notes={notes} cards={cards} shown={split.question.speakText || split.promptFr || ''} recKey={rec.current.key} />}
+                  {(() => {
+                    // 表达群的回忆练习并进替代说法区：学过的同群说法先遮住做回忆，不在列表里直接露出来
+                    const shown = split.question.speakText || split.promptFr || '';
+                    const hide = notes && cards ? new Set(learnedMates(note, notes, cards, shown).map((m) => m.id)) : undefined;
+                    const strip = notes && cards && hide?.size ? <ClusterStrip note={note} notes={notes} cards={cards} shown={shown} recKey={rec.current.key} /> : undefined;
+                    return <BackZones note={note} heads={zoneHeadsOf(s)} famExtra={famExtra} notes={notes} cluster={strip} hideIds={hide} />;
+                  })()}
                   {notes && <Related note={note} notes={notes} onEdit={() => setEditing(true)} />}
                 </div>
                 <div className="grades">

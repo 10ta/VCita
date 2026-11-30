@@ -152,3 +152,16 @@ describe('图 5 / 图 7 的拆分', () => {
     expect(z.src).toEqual(['回译 202610T1']);
   });
 });
+
+describe('表达群并进替代说法区', () => {
+  it('学过的同群说法不在列表里露出来（在回忆练习里），还没学的照常列成平替', () => {
+    const n = note({ id: 'n', lemma: 'figé', cluster: '惊呆了' });
+    const learned = note({ id: 'a', lemma: 'rester stupéfait', meaningZh: '目瞪口呆的', cluster: '惊呆了' });
+    const fresh = note({ id: 'b', lemma: 'médusé', meaningZh: '呆住的', cluster: '惊呆了' });
+    const h = renderToStaticMarkup(<BackZones note={n} heads="icon" notes={[n, learned, fresh]} cluster={<div className="cluster">STRIP</div>} hideIds={new Set(['a'])} />);
+    expect(h).toContain('STRIP');
+    expect(h).not.toContain('rester stupéfait');
+    expect(h).toContain('médusé');
+    expect(h.indexOf('STRIP')).toBeLessThan(h.indexOf('médusé'));
+  });
+});

@@ -569,7 +569,11 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .cl-toggle.is-miss .cl-mark { color: #b66; }
 .cl-out { color: var(--dim); }
 .cl-count { color: var(--accent); }
-.cl-fresh { margin-top: 6px !important; }
+.cl-reveal { margin-left: 8px; padding: 1px 10px; font-size: 12px; }
+/* 并进替代说法区：不再单独加框，排在说法列表上面 */
+.zone .cluster { margin: 0 0 10px; padding: 0 0 8px; border: 0; border-bottom: 1px dashed var(--border); border-radius: 0; font-size: 13px; }
+.zone .cluster:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.zone .cluster-head .alt-kind { margin-right: 4px; }
 
 /* Wiktionnaire 离线数据：词源参考、词族候选、表达群建议 */
 .field > label.field { margin-bottom: 0; }
