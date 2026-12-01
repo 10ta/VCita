@@ -3,7 +3,7 @@
 //                             Syn = 平替；Syn⊂（意思更宽）= 下位；Syn⊃（意思更窄、更强）= 上位；Syn∩（部分重叠）= 近义。
 //                             每个义项再带十来个例句里的关键词，App 用卡片例句和它们比对，判断这张卡是哪个义项
 //   src/lib/alts/flelex.txt   FLELex-TT（CENTAL / UCLouvain，CC BY-NC-SA）每个原形的 CEFR 级别：
-//                             教材语料里每百万词出现 ≥ 3 次的最低级别（第一次「常见」的级别，不是第一次出现）
+//                             在某一级教材语料里出现 ≥ 2 次的最低级别（偶然出现一次不算）
 // 下载：RL-fr https://hdl.handle.net/11403/lexical-system-fr（解压后取 ls-fr-V*/ 目录）；
 //       FLELex https://cental.uclouvain.be/cefrlex/flelex/download/（FLELex-TT 的 CSV）
 // 用法：node scripts/build-alts-data.mjs <ls-fr-V3.2 目录> <FleLex_TT.csv>
@@ -11,7 +11,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const LEVEL_MIN_FREQ = 3;
+// 级别 = 这个词在某一级教材语料里出现至少 MIN_OCCURRENCES 次的最低级别。
+// FLELex 给的是每百万词频率（按文档分布加权），各级语料大小差很多（出现 1 次大约是：A1 ≈ 0.9、A2 / B1 ≈ 0.6、
+// B2 ≈ 2.3、C1 ≈ 6、C2 ≈ 19），所以不能用一个固定的频率阈值：阈值 3 时 copier（A1 1.2 · A2 0 · B1 2.9 · B2 1.3 · C1 3.4）
+// 成了 C1，阈值 1 时 alcoolisme、accoucher 只因 A1 课文里偶然出现一次就成了 A1。
+// 每列最常见的非零值 ≈ 一篇课文里出现 1 次，按它换算成次数
+export const MIN_OCCURRENCES = 2;
 export const KEYWORDS = 8;
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const KIND = { Syn: '平替', 'Syn^sex': '平替', 'Syn_⊂': '下位', 'Syn_⊂^sex': '下位', 'Syn_⊃': '上位', 'Syn_⊃^sex': '上位', 'Syn_∩': '近义' };
@@ -79,16 +84,21 @@ export function buildRl(dir) {
 }
 
 export function buildFlelex(csv) {
+  const rows = csv.split('\n').slice(1).map((l) => l.split('\t')).filter((p) => p.length >= 8 && p[0]);
+  // 每一级「出现 1 次」对应的频率 = 这一列最常见的非零值
+  const unit = [0, 1, 2, 3, 4, 5].map((j) => {
+    const n = new Map();
+    for (const p of rows) { const f = Number(p[2 + j]); if (f > 0) { const k = f.toFixed(4); n.set(k, (n.get(k) ?? 0) + 1); } }
+    return Number([...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1);
+  });
   const best = new Map();
-  for (const line of csv.split('\n').slice(1)) {
-    const p = line.split('\t');
-    if (p.length < 8 || !p[0]) continue;
-    const j = p.slice(2, 8).map(Number).findIndex((f) => f >= LEVEL_MIN_FREQ);
+  for (const p of rows) {
+    const j = p.slice(2, 8).map(Number).findIndex((f, k) => f >= MIN_OCCURRENCES * unit[k] * 0.999);
     if (j < 0) continue;
     if (!best.has(p[0]) || j < best.get(p[0])) best.set(p[0], j);
   }
   const lines = [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([w, j]) => `${w}\t${LEVELS[j]}`);
-  return `# VCita CEFR 级别：原形\t级别（FLELex 教材语料里每百万词 ≥ ${LEVEL_MIN_FREQ} 次的最低级别）\n`
+  return `# VCita CEFR 级别：原形\t级别（FLELex 某一级教材语料里出现 ≥ ${MIN_OCCURRENCES} 次的最低级别）\n`
     + '# 数据：FLELex-TT (CENTAL, UCLouvain / Aix-Marseille Université)，CC BY-NC-SA。由 scripts/build-alts-data.mjs 生成\n'
     + lines.join('\n') + '\n';
 }

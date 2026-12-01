@@ -52,10 +52,19 @@ describe('生成脚本', () => {
   it('带引号的制表符文件：字段里有换行、成对引号', () => {
     expect(parseTsv('"a"\t"b"\n"x\ny"\t"say ""hi"""\n')).toEqual([{ a: 'x\ny', b: 'say "hi"' }]);
   });
-  it('FLELex 级别 = 每百万词 ≥ 3 次的最低级别', () => {
-    const out = buildFlelex('word\ttag\tA1\tA2\tB1\tB2\tC1\tC2\ttotal\naider\tVER\t50\t40\t30\t20\t10\t5\t30\ndéfi\tNOM\t0.8\t0.5\t1\t2\t4\t6\t2\nrare\tNOM\t0\t0\t0\t0\t1\t2\t1\n');
+  it('FLELex 级别 = 某一级语料里出现 ≥ 2 次的最低级别（按每列最常见的非零值换算次数）', () => {
+    // 每列最常见的非零值 = 出现 1 次：A1 1.2、A2 0.6、B1 0.6、B2 2.3、C1 6、C2 19.3
+    const head = 'word\ttag\tA1\tA2\tB1\tB2\tC1\tC2\ttotal\n';
+    const one = 'x\tNOM\t1.2\t0.6\t0.6\t2.3\t6\t19.3\t1\n';
+    const unit = one.replace('x', 'u1') + one.replace('x', 'u2') + one.replace('x', 'u3');
+    const out = buildFlelex(head + unit
+      + 'aider\tVER\t50\t40\t30\t20\t10\t5\t30\n'
+      + 'copier\tVER\t1.1973\t0.0\t2.8865\t1.2705\t3.4423\t0.0\t2.9\n' // 阈值 3 时被算成 C1
+      + 'alcoolisme\tNOM\t1.2\t0.0\t0.0\t1.6204\t0.0\t38.6\t1.5\n' // A1 偶然一次，不算 A1
+      + 'rare\tNOM\t0\t0.6\t0\t0\t6\t0\t1\n');
     expect(out).toContain('aider\tA1');
-    expect(out).toContain('défi\tC1');
+    expect(out).toContain('copier\tB1');
+    expect(out).toContain('alcoolisme\tC2');
     expect(out).not.toContain('rare');
   });
 });

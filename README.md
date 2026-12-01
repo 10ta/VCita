@@ -380,7 +380,7 @@ Wiktionnaire 里的近音词（paronymes）、同音词（homophones）、同义
 - ✗ 记进笔记的 `altNo`，以后不再显示；＋ 放进摘句篮
 - 数据文件在 `src/lib/alts/`，第一次显示替代说法时才下载：
   - `rl-alts.txt`：`义项 \t 编号 \t 例句关键词 \t 下位 \t 平替 \t 近义 \t 上位`，同一列用 `|` 分隔（约 1.8 MB，gzip 后约 0.8 MB）
-  - `flelex.txt`：`原形 \t 级别`，级别 = FLELex 教材语料里每百万词 ≥ 3 次的最低级别（约 110 KB）
+  - `flelex.txt`：`原形 \t 级别`，级别 = 在 FLELex 某一级教材语料里出现 ≥ 2 次的最低级别。各级语料大小差很多，不能用固定频率阈值（每百万 ≥ 3 次会把 copier 算成 C1，≥ 1 次会让只在 A1 课文里出现过一次的 alcoolisme 成了 A1），所以按每列最常见的非零值（≈ 一篇课文里出现 1 次）换算成次数（约 80 KB）
 - 重新生成（原始文件不进仓库）：下载 [RL-fr](https://hdl.handle.net/11403/lexical-system-fr) 解压，和 [FLELex-TT](https://cental.uclouvain.be/cefrlex/flelex/download/) 的 CSV，然后
 
   ```
