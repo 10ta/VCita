@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import dictUrl from './fr-dict.txt?url';
 import verbsUrl from './fr-verbs.txt?url';
+import { parseChunked, parseSync, type LineParser } from '../chunked';
 import { FALLBACK_STATS, RULE_STATS } from './stats.gen';
 import { HOMOGRAPHS, SPECIAL, matchRule, norm, type GenderRule } from './rules';
 
@@ -25,21 +26,25 @@ export interface FrDict {
   rankOf(f: number): number;
 }
 
-export function parseDict(text: string): FrDict {
+function dictParser(): LineParser<FrDict> {
   const map = new Map<string, Entry>();
   const byLemma = new Map<string, Entry[]>();
   const lemmaFreq = new Map<string, number>();
   const verbForms = new Map<string, Entry>();
-  for (const line of text.split('\n')) {
-    if (!line || line.startsWith('#')) continue;
+  const line = (line: string) => {
     const [form, pos, g, n, lemma, freq, flag] = line.split('\t');
     const e: Entry = { form, pos: pos as Pos, g: g as DictGender, n: n as Entry['n'], lemma: lemma || form, freq: Number(freq) || 0 };
     // 也是动词变位的名词 / 形容词：单独存，不影响原形、词频、划词（那些照旧按动词）
-    if (flag === 'v') { e.verbForm = true; verbForms.set(form, e); (byLemma.get(e.lemma) ?? byLemma.set(e.lemma, []).get(e.lemma)!).push(e); continue; }
+    if (flag === 'v') { e.verbForm = true; verbForms.set(form, e); (byLemma.get(e.lemma) ?? byLemma.set(e.lemma, []).get(e.lemma)!).push(e); return; }
     map.set(form, e);
     if (e.freq > (lemmaFreq.get(e.lemma) ?? 0)) lemmaFreq.set(e.lemma, e.freq);
     if (e.pos === 'N' || e.pos === 'A') (byLemma.get(e.lemma) ?? byLemma.set(e.lemma, []).get(e.lemma)!).push(e);
-  }
+  };
+  return { line, done: () => buildDict(map, byLemma, lemmaFreq, verbForms) };
+}
+export const parseDict = (text: string): FrDict => parseSync(text, dictParser());
+
+function buildDict(map: Map<string, Entry>, byLemma: Map<string, Entry[]>, lemmaFreq: Map<string, number>, verbForms: Map<string, Entry>): FrDict {
   let ranked: number[] | null = null;
   return {
     get: (w) => map.get(norm(w)),
@@ -63,22 +68,21 @@ export function parseDict(text: string): FrDict {
 
 /** 变位形式 → 不定式。文件约 2.1 MB（压缩后约 0.45 MB），第一次用到时才下载 */
 export type FrVerbs = Map<string, string>;
-export function parseVerbs(text: string): FrVerbs {
+function verbsParser(): LineParser<FrVerbs> {
   const m: FrVerbs = new Map();
-  for (const line of text.split('\n')) {
-    if (!line || line.startsWith('#')) continue;
-    const [lemma, forms] = line.split('\t');
-    for (const f of forms?.split(' ') ?? []) if (f) m.set(f, lemma);
-  }
-  return m;
+  return {
+    line(line) { const [lemma, forms] = line.split('\t'); for (const f of forms?.split(' ') ?? []) if (f) m.set(f, lemma); },
+    done: () => m,
+  };
 }
+export const parseVerbs = (text: string): FrVerbs => parseSync(text, verbsParser());
 let verbsLoading: Promise<FrVerbs> | null = null;
 let verbsLoaded: FrVerbs | null = null;
 export function loadVerbs(): Promise<FrVerbs> {
   verbsLoading ??= fetch(verbsUrl).then((r) => {
     if (!r.ok) throw new Error(`动词表下载失败：${r.status}`);
     return r.text();
-  }).then((t) => (verbsLoaded = parseVerbs(t))).catch((e) => { verbsLoading = null; throw e; });
+  }).then(async (t) => (verbsLoaded = await parseChunked(t, verbsParser()))).catch((e) => { verbsLoading = null; throw e; });
   return verbsLoading;
 }
 export function useFrVerbs(enabled = true): FrVerbs | null {
@@ -127,7 +131,7 @@ export function loadDict(): Promise<FrDict> {
   loading ??= fetch(dictUrl).then((r) => {
     if (!r.ok) throw new Error(`词典下载失败：${r.status}`);
     return r.text();
-  }).then((t) => (loaded = parseDict(t))).catch((e) => { loading = null; throw e; });
+  }).then(async (t) => (loaded = await parseChunked(t, dictParser()))).catch((e) => { loading = null; throw e; });
   return loading;
 }
 /** 词典（加载完之前是 null）；enabled = false 时不下载 */

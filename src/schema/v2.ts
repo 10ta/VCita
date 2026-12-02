@@ -87,6 +87,8 @@ export const NoteV2 = z.looseObject({
   fixme: z.string().nullable().optional(),
   /** 在表达群里被顺带回忆、却没想起来的日期（最近 10 次），只做标记，不影响排期 */
   recallMisses: z.array(z.string()).optional(),
+  /** 质量规则误报时逐条放行：这些规则编号对这条笔记不适用（见 src/quality/rules.ts） */
+  qcAllow: z.array(z.string()).optional(),
   answerFr: z.string().nullable().default(null),
   extra: z.string().nullable().default(null),
   source: z.string().nullable().default(null),

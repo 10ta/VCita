@@ -15,6 +15,23 @@ export interface AudioRow {
   at: number;
 }
 
+/** 自动快照：整库备份（gzip 后的 JSON），只存在本机、不同步。见 snapshots.ts */
+export interface SnapshotRow {
+  id: string;
+  /** 拍下的时间（毫秒） */
+  at: number;
+  /** daily：每天自动；before：批量操作之前 */
+  kind: 'daily' | 'before';
+  /** 批量操作的名字（导入备份、合并笔记……）；每日快照为空 */
+  label: string;
+  notes: number;
+  logs: number;
+  /** 压缩后的字节数 */
+  size: number;
+  gz: boolean;
+  data: Uint8Array | string;
+}
+
 export interface CacheRow {
   key: string;
   value: unknown;
@@ -35,6 +52,7 @@ class VocabDb extends Dexie {
   /** 查词 / 翻译结果的本机缓存（不同步） */
   cache!: Table<CacheRow, string>;
   audio!: Table<AudioRow, string>;
+  snapshots!: Table<SnapshotRow, string>;
 
   constructor() {
     super('vcita');
@@ -52,6 +70,8 @@ class VocabDb extends Dexie {
     this.version(3).stores({ texts: 'id, createdAt', encounters: 'id, key, textId, createdAt', known: 'id' });
     // v4：发音音频缓存
     this.version(4).stores({ audio: 'key, at' });
+    // v5：自动快照
+    this.version(5).stores({ snapshots: 'id, at, kind' });
   }
 }
 

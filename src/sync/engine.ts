@@ -8,6 +8,7 @@ import { db } from '../db/db';
 import { GitHub, GitHubError, parseRepo } from './github';
 import { applyRemoteFile, GZ, gitBlobSha, gitBlobShaBytes, gunzipText, gzipBytes, isOurFile, localFiles, type LocalData } from './files';
 import { toIso } from '../lib/time';
+import { reconcileCards } from '../db/safety';
 
 export interface SyncConfig {
   /** "owner/repo" */
@@ -171,10 +172,13 @@ async function attempt(gh: GitHub, cfg: SyncConfig): Promise<SyncResult | 'retry
   // 全部放在一个事务里合并：界面只刷新一次，而不是每个文件刷新一次
   if (toPull.length)
     await db.transaction('rw', [db.decks, db.notes, db.cards, db.logs, db.clips, db.texts, db.encounters, db.known, db.meta], async () => {
+      const touched: string[] = [];
       for (let i = 0; i < toPull.length; i++) {
         const [path] = toPull[i];
-        await applyRemoteFile(path.endsWith(GZ) ? path.slice(0, -GZ.length) : path, texts[i]);
+        touched.push(...await applyRemoteFile(path.endsWith(GZ) ? path.slice(0, -GZ.length) : path, texts[i]));
       }
+      // 两台设备在两次同步之间复习了同一张卡：按最新的复习记录补回卡片状态（无感，修正后的卡随这次推送上去）
+      if (touched.length) await reconcileCards(touched);
     });
   const pulled = toPull.length;
   // 远端 .json.gz 现在的文本 SHA：这次拉了的现算，没拉的（没变）就是上次同步时一致的那个

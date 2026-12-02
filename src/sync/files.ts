@@ -21,7 +21,7 @@ import { sha1Hex } from '../lib/sha1';
 const KEY_ORDER = [
   'schemaVersion', 'kind', 'month', 'day', 'id', 'name', 'order',
   'deckId', 'noteId', 'cardId', 'type', 'createdAt',
-  'lemma', 'sentence', 'clozeSentence', 'meaningZh', 'meaningEn', 'sense', 'mine', 'contexts', 'etymology', 'cueFamily', 'promptFr', 'promptKind', 'alts', 'altNo', 'intentZh', 'hint', 'clozeHint', 'answerFr', 'extra', 'fixme', 'source', 'origin', 'altSentences', 'altIntents', 'paraphrase', 'question', 'answer', 'bridge', 'wrong', 'trap', 'root',
+  'lemma', 'sentence', 'clozeSentence', 'meaningZh', 'meaningEn', 'sense', 'mine', 'contexts', 'etymology', 'cueFamily', 'promptFr', 'promptKind', 'alts', 'altNo', 'intentZh', 'hint', 'clozeHint', 'answerFr', 'extra', 'fixme', 'qcAllow', 'source', 'origin', 'altSentences', 'altIntents', 'paraphrase', 'question', 'answer', 'bridge', 'wrong', 'trap', 'root',
   'layer', 'cardTypes', 'tags', 'usedCount', 'rot',
   'state', 'due', 'interval', 'ease', 'reps', 'lapses', 'step', 'lastReviewedAt', 'isLeech', 'suspended',
   'kind', 'title', 'key', 'form', 'text', 'context', 'translation', 'gloss', 'status', 'body', 'cues', 'summary', 'textId',
@@ -115,7 +115,42 @@ export interface LocalData {
  */
 const fileCache = new Map<string, { sig: string } & LocalFile>();
 /** 测试用：清空缓存，下次全部重新序列化 */
-export const clearFileCache = () => fileCache.clear();
+export const clearFileCache = () => { fileCache.clear(); persisted = null; };
+
+// 跨会话的签名 → SHA 缓存（本机 cache 表，不同步）：打开 App 时算「待同步文件数」不用把几百个文件全部序列化一遍
+// （6 万条复习记录时电脑上约 0.7 秒，手机上要几秒）。只存签名的哈希和文件的 SHA；要推送时才按需序列化。
+// 序列化格式（键顺序、schema 版本）变了，盐跟着变，旧缓存自动作废
+const PERSIST_KEY = 'fileShas';
+const SALT = `${CURRENT_SCHEMA_VERSION}|${KEY_ORDER.join(',')}`;
+type Persisted = Record<string, { h: string; sha: string }>;
+let persisted: Persisted | null = null;
+let persistDirty = false;
+/** 53 位 FNV-1a 变体，够区分同一文件的不同签名 */
+function hash53(s: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+async function loadPersisted(): Promise<Persisted> {
+  if (persisted) return persisted;
+  try {
+    const row = await db.cache.get(PERSIST_KEY);
+    const v = row?.value as { salt: string; files: Persisted } | undefined;
+    persisted = v && v.salt === SALT ? { ...v.files } : {};
+  } catch { persisted = {}; }
+  return persisted;
+}
+async function savePersisted() {
+  if (!persistDirty || !persisted) return;
+  persistDirty = false;
+  try { await db.cache.put({ key: PERSIST_KEY, value: { salt: SALT, files: persisted }, at: Date.now() }); } catch { /* 只是缓存 */ }
+}
 const sigOf = (list: Array<{ id: string; updatedAt: string }>) => {
   let s = '';
   for (const x of list) s += x.id + x.updatedAt + '|';
@@ -135,14 +170,26 @@ export async function localFiles(data?: LocalData): Promise<Map<string, LocalFil
   const { decks, notes, cards, logs, settings, clips = [], texts = [], encounters = [], known = [] } = data ?? (await readLocalData());
   const v = CURRENT_SCHEMA_VERSION;
   const out = new Map<string, LocalFile>();
+  const saved = await loadPersisted();
   const put = async (rel: string, sig: string, make: () => unknown) => {
     let e = fileCache.get(rel);
     if (!e || e.sig !== sig) {
-      const text = serialize(make());
-      e = { sig, text, sha: await gitBlobSha(text) };
+      const h = hash53(`${SALT}|${sig}`);
+      const p = saved[rel];
+      if (p && p.h === h) {
+        // 上次会话算过同样的内容：先只拿 SHA，文本等真要推送时再序列化
+        let text: string | null = null;
+        e = { sig, sha: p.sha, get text() { return (text ??= serialize(make())); } };
+      } else {
+        const text = serialize(make());
+        e = { sig, text, sha: await gitBlobSha(text) };
+        saved[rel] = { h, sha: e.sha };
+        persistDirty = true;
+      }
       fileCache.set(rel, e);
     }
-    out.set(rel, { text: e.text, sha: e.sha });
+    const f = e;
+    out.set(rel, { sha: f.sha, get text() { return f.text; } });
   };
   // profile 很小，直接用内容当签名
   const profile = serialize({ schemaVersion: v, kind: 'profile', decks: [...decks].sort((a, b) => a.order - b.order || byId(a, b)), settings });
@@ -164,6 +211,8 @@ export async function localFiles(data?: LocalData): Promise<Map<string, LocalFil
     await put(KNOWN_PATH, sigOf(list), () => ({ schemaVersion: v, kind: 'known', known: list }));
   }
   for (const rel of fileCache.keys()) if (!out.has(rel)) fileCache.delete(rel);
+  for (const rel of Object.keys(saved)) if (!out.has(rel)) { delete saved[rel]; persistDirty = true; }
+  void savePersisted();
   return out;
 }
 
@@ -173,7 +222,8 @@ export async function buildLocalFiles(): Promise<Map<string, string>> {
 }
 
 /** 把远端文件按"较新者胜出"合并进本地 */
-export async function applyRemoteFile(rel: string, text: string): Promise<void> {
+/** 合并一个远端文件；返回涉及到的卡片 id（卡片文件、日志文件），供合并后修正卡片状态 */
+export async function applyRemoteFile(rel: string, text: string): Promise<string[]> {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -193,9 +243,11 @@ export async function applyRemoteFile(rel: string, text: string): Promise<void> 
   } else if (CARDS_RE.test(rel)) {
     const f = parseCardsFile(raw);
     await db.transaction('rw', db.cards, () => mergeLww(db.cards, f.cards));
+    return f.cards.map((c) => c.id);
   } else if (LOGS_RE.test(rel)) {
     const f = parseLogsFile(raw);
     await db.transaction('rw', db.logs, () => mergeLww(db.logs, f.logs));
+    return f.logs.map((l) => l.cardId);
   } else if (CLIPS_RE.test(rel)) {
     const f = parseClipsFile(raw);
     await db.transaction('rw', db.clips, () => mergeLww(db.clips, f.clips));
@@ -209,4 +261,5 @@ export async function applyRemoteFile(rel: string, text: string): Promise<void> 
     const f = parseKnownFile(raw);
     await db.transaction('rw', db.known, () => mergeLww(db.known, f.known));
   }
+  return [];
 }

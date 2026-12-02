@@ -68,7 +68,7 @@ function WordEditor({ note, onClose }: { note: Note; onClose: () => void }) {
   const groupMates = note.contrastGroup ? (allNotes ?? []).filter((n) => n.contrastGroup === note.contrastGroup && n.id !== note.id) : [];
   if (!s) return null;
   const labels: [string, string, string] = [langLabel(s.sourceLang), langLabel(s.targetLang1), langLabel(s.targetLang2)];
-  const errs = formErrors(d, note.contrastGroup);
+  const errs = formErrors(d, note.contrastGroup, groupMates);
   const save = async () => {
     setTried(true);
     if (errs.count) return;

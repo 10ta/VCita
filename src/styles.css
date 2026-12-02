@@ -734,3 +734,18 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .sync-guide summary { cursor: pointer; font-weight: 600; }
 .sync-guide ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; }
 .sync-guide a { color: var(--blue); }
+
+/* 设置 → 数据 → 自动快照 */
+.snap-list { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; width: 100%; }
+.snap-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.snap-when { font-family: var(--mono); font-size: 13px; }
+.qc-issues { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.qc-issues li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.qc-allow { font-size: 11px; padding: 1px 8px; }
+.qc-issues .warn, .noteform .warn { color: var(--warn); }
+.nf-hints { gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+.nf-senses { margin: 4px 0 8px; }
+.nf-sense-list { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.nf-sense-list li.muted { list-style: none; margin-left: -20px; }
+.nf-sense-zh { color: var(--dim); }
+.nf-concept { border-style: dashed; }

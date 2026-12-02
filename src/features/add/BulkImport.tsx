@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addNotes } from '../../db/actions';
+import { withSnapshot } from '../../db/snapshots';
+import { gateNotes } from '../../quality/gate';
 import { useNotes } from '../../db/hooks';
 import { parseImportLines } from '../../io/lines';
 import { toast } from '../../ui/toast';
@@ -21,8 +23,10 @@ export function BulkImport({ deckId }: { deckId: string }) {
   const dup = parsed.filter((p) => !p.error && existing.has(p.sentence)).length;
   const bad = parsed.filter((p) => p.error);
   const run = async () => {
-    await addNotes(good.map((p) => ({ deckId, sentence: p.sentence, lemma: p.lemma, meaningZh: p.meaningZh, meaningEn: p.meaningEn, source: p.source, tags: p.tags, origin })));
-    toast(`已导入 ${good.length} 条`);
+    const added = await withSnapshot('批量导入', () => addNotes(good.map((p) => ({ deckId, sentence: p.sentence, lemma: p.lemma, meaningZh: p.meaningZh, meaningEn: p.meaningEn, source: p.source, tags: p.tags, origin }))));
+    // 行格式写不了词源等，只按 block 级规则（标错部分、提示泄露答案…）把有问题的标待修
+    const g = await gateNotes(added.map((x) => x.noteId), { strict: false });
+    toast(`已导入 ${good.length} 条${g.flagged ? `，${g.flagged} 条标注有问题，已标 ⚑ 待修（词库 → 待修）` : ''}`);
     setText('');
   };
   return (

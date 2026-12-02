@@ -5,7 +5,13 @@
 //   ④ 背面补充、归类：默认收起
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Card, Note, Settings } from '../../schema';
-import { contrastLeaks, contentGaps, GAP_LABEL, hasCloze, markErrors, noteErrors, promptErrors, blankIsFunctionWords } from '../../schema/validate';
+import { contentGaps, GAP_LABEL, hasCloze, noteErrors, promptErrors, blankIsFunctionWords } from '../../schema/validate';
+import { ALLOWABLE, buildPromptIndex, checkNote, RULES, type Issue, type RuleId } from '../../quality/rules';
+import { useLevels, useRlAlts } from '../../lib/alts';
+import { condenseEtym } from '../../lib/etymShort';
+import { suggestConcepts } from '../../lib/conceptSuggest';
+import { translate } from '../../lib/speech';
+import { SenseLookup } from './SenseLookup';
 import { CONCEPT_LIST, isConcept } from '../../lib/concepts';
 import { autoMark, markedText, type Lemmatize } from '../../lib/markTarget';
 import { lemmaCandidates, useFrDict, useFrVerbs } from '../../lib/gender/dict';
@@ -30,7 +36,7 @@ export function useLemmatizer(lang: string | undefined): Lemmatize | undefined {
 const spans = (s: string) => [...s.matchAll(/\{\{(.*?)\}\}/g)].length;
 
 /** 表单的错误：每行各自的（显示在那一行下面）+ 整条笔记的 */
-export function formErrors(d: Draft, contrastGroup: string | null): { rows: Record<string, string[]>; all: string[]; count: number } {
+export function formErrors(d: Draft, contrastGroup: string | null, mates: Array<Pick<Note, 'lemma'>> = []): { rows: Record<string, string[]>; all: string[]; count: number; issues: Issue[] } {
   const rows: Record<string, string[]> = {};
   const wantProd = d.cardTypes.includes('production');
   for (const r of d.rows) {
@@ -50,7 +56,10 @@ export function formErrors(d: Draft, contrastGroup: string | null): { rows: Reco
   if (d.cardTypes.includes('cloze') && !ex.length) all.push('挖空卡需要至少一句标出表达的例句');
   if (contrastGroup && !ex.length) all.push('在易混组里的笔记需要至少一句标出表达的例句（辨析卡挖掉它）');
   if (wantProd && !d.rows.some((r) => r.kind === 'prod' && r.text.trim())) all.push('产出卡至少要一道产出题：点「＋ 产出题」');
-  return { rows, all: [...new Set(all)], count: Object.values(rows).flat().length + all.length };
+  // 规则表里另外几条 block 级（标的不是整个词条、卡面、辨析破绽）：拦保存，误报可以点「不适用」放行
+  const issues = d.lemma.trim() ? checkNote({ ...BLANK, ...f, lemma: d.lemma, etymology: d.etymology || null, cardTypes: types, contrastGroup, qcAllow: d.qcAllow }, { mates }) : [];
+  for (const x of issues) if (x.level === 'block' && ALLOWABLE.has(x.rule)) all.push(x.msg);
+  return { rows, all: [...new Set(all)], count: Object.values(rows).flat().length + new Set(all).size, issues };
 }
 
 /** 改了表达：没手动点过的例句按新表达重新标；返回新的行和重标了几句 */
@@ -99,9 +108,13 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
   }, [allNotes, d.cluster, note?.id]);
   // Wiktionnaire 离线数据：展开「背面补充」时才下载；只给候选，不自动填
   const [moreOpen, setMoreOpen] = useState(mode === 'add' && !!s.addShowMore);
-  const wantWikt = moreOpen && isFrench(s.sourceLang);
-  const wikt = useWiktLinks(wantWikt);
-  const wiktEtym = useWiktEtym(wantWikt);
+  const fr = isFrench(s.sourceLang);
+  const wantWikt = moreOpen && fr;
+  // 写了表达以后就加载（分段解析，不卡输入）：概念候选要同义词表，缺词源时要给词源候选
+  const hasLemma = !!d.lemma.trim();
+  const wikt = useWiktLinks(wantWikt || (fr && hasLemma));
+  const wiktEtym = useWiktEtym(wantWikt || (fr && hasLemma && !d.etymology.trim()));
+  const rl = useRlAlts(fr && hasLemma && !(topicList(d.topics) ?? []).some(isConcept));
   const family = useMemo(() => {
     const words = linksOf(wikt, d.lemma)?.family ?? [];
     if (!words.length) return [];
@@ -111,7 +124,20 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
     return [...words.filter((w) => mine.has(w)), ...words.filter((w) => !mine.has(w))].map((w) => ({ w, zh: mine.get(w) }));
   }, [wikt, d.lemma, allNotes, note?.id]);
   const etymRef = etymOf(wiktEtym, d.lemma);
-  const errs = formErrors(d, group);
+  const etymShort = condenseEtym(etymRef);
+  const [etymZh, setEtymZh] = useState<string | null>(null);
+  const translateEtym = () => {
+    if (!etymRef) return;
+    setEtymZh('…');
+    void translate(etymRef.split(/(?<=\.)\s/)[0], s.sourceLang, s.targetLang1).then((t) => setEtymZh(t ?? '翻译失败'));
+  };
+  const conceptHints = useMemo(() => {
+    const cur = topicList(d.topics) ?? [];
+    if (cur.filter(isConcept).length >= 3) return [];
+    return suggestConcepts({ id: note?.id, lemma: d.lemma, meaningZh: d.meaningZh, cluster: d.cluster || null }, allNotes ?? [], { wikt, rl }, 5)
+      .filter((h) => !cur.includes(h.concept)).slice(0, 3);
+  }, [d.lemma, d.meaningZh, d.cluster, d.topics, allNotes, wikt, rl, note?.id]);
+  const errs = formErrors(d, group, groupMates);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setRow = (key: string, patch: Partial<Row>) => setD((x) => ({ ...x, rows: x.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }));
   const has = (t: Card['type']) => d.cardTypes.includes(t);
@@ -164,7 +190,9 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
     if (on && t === 'cloze' && !ex.length) addRow('ex');
   };
   const exRoles = [has('recognition') && '认读', has('cloze') && '挖空', group && '辨析'].filter(Boolean).join(' · ') || '（没选用到例句的卡）';
-  const leaks = group ? contrastLeaks({ lemma: d.lemma, ...rowFields(d) }, groupMates) : [];
+  // 质量规则（和导入关卡同一份）：题面难度要 CEFR 表，题面重复要同牌组的题面索引
+  const levels = useLevels(isFrench(s.sourceLang) && d.cardTypes.includes('production'));
+  const promptIndex = useMemo(() => buildPromptIndex((allNotes ?? []).filter((n) => n.deckId === d.deckId)), [allNotes, d.deckId]);
 
   const rowView = (r: Row, i: number) => {
     const isEditing = editing.has(r.key) || !r.text.trim();
@@ -251,6 +279,15 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
           <label className="field"><span className="field-label">意思（{labels[2]}）</span>
             <input value={d.meaningEn} placeholder={mode === 'add' ? '留空自动翻译' : ''} onChange={(e) => set('meaningEn', e.target.value)} /></label>
         </div>
+        {fr && hasLemma && (
+          <SenseLookup lemma={d.lemma} sl={s.sourceLang} tl={s.targetLang1}
+            onMeaning={(zh) => setD((x) => ({ ...x, meaningZh: zh, sense: x.sense || zh }))}
+            onExample={(ex) => {
+              const m = autoMark(ex, d.lemma, lemmatize);
+              setD((x) => ({ ...x, rows: [...x.rows, { ...newRow('ex', m ?? ex), manual: false }] }));
+              if (!m) setNotice('这句例句里没自动找到表达：点句子里的词把它标出来');
+            }} />
+        )}
         <label className="field"><span className="field-label">用法（可选，背面显示）· 考的结构 + 意思，同义的其他结构也写上</span>
           <input value={d.usage} placeholder="例如：s'occuper de + 名词 / + inf.：负责、照料（⚠ 不用 à）" onChange={(e) => set('usage', e.target.value)} /></label>
         <div className="grid2">
@@ -269,6 +306,15 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
           <datalist id="nf-topics">{CONCEPT_LIST.map((c) => <option key={c} value={c} />)}</datalist>
           {(topicList(d.topics) ?? []).filter((t) => !isConcept(t)).map((t) => <span key={t} className="warn small">⚠ 「{t}」不在概念表里（旧话题或自造名）：换成表里的概念，关联才算得准</span>)}
         </label>
+        {conceptHints.length > 0 && (
+          <div className="row nf-hints" title="从库里已挂概念的同义词、同族词和中文意思推过来的：点一下加上">
+            <span className="muted small">建议：</span>
+            {conceptHints.map((h) => (
+              <button key={h.concept} type="button" className="pill nf-concept" title={h.why}
+                onClick={() => set('topics', [...(topicList(d.topics) ?? []), h.concept].join('、'))}>＋ {h.concept}</button>
+            ))}
+          </div>
+        )}
         <TopicLinks topics={topicList(d.topics) ?? []} selfId={note?.id ?? null} notes={allNotes ?? []}
           onAdoptTopic={(t) => set('topics', [...(topicList(d.topics) ?? []), t].join('、'))} />
         <label className="field"><span className="field-label">我写过（作文、回译里用上这个表达的句子，一行一句；批改后由 Claude 填）· 背面显示最近两句</span>
@@ -303,8 +349,14 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
           )}
         </div>
         <p className="muted small">听力卡是认读卡的听力版：复习页右上的「听力卡」开关决定出不出。</p>
-        {leaks.map((w) => <p key={w} className="warn small">⚠ 辨析卡{w}</p>)}
-        {markErrors(draftNote).map((w) => <p key={w} className="warn small">⚠ {w}</p>)}
+        <QualityIssues issues={[
+          ...errs.issues.filter((x) => x.level === 'block' && ALLOWABLE.has(x.rule)),
+          ...checkNote({ ...draftNote, qcAllow: d.qcAllow }, { level: levels ? (w) => levels.get(w) : undefined, lemmas: lemmatize, promptIndex }).filter((x) => x.level === 'warn'),
+        ]} onAllow={(rule) => set('qcAllow', [...new Set([...d.qcAllow, rule])])}
+          fixes={etymShort ? { etymology: { label: `填入：${etymShort}`, apply: () => set('etymology', etymShort) } } : undefined} />
+        {d.qcAllow.length > 0 && (
+          <p className="muted small">已放行：{d.qcAllow.map((r) => RULES[r as RuleId]?.label ?? r).join('、')} <button type="button" className="pill" onClick={() => set('qcAllow', [])}>恢复检查</button></p>
+        )}
         {contentGaps(draftNote, isConcept).map((g) => <p key={g} className="muted small">提醒：{GAP_LABEL[g]}</p>)}
         {contrastExtra}
         <Previews note={draftNote} s={s} labels={labels} mates={groupMates} ok={errs.count === 0} />
@@ -316,6 +368,14 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
           <div className="field">
             <label className="field"><span className="field-label">词源（认读卡背面必显示）</span><input value={d.etymology} placeholder="例如：poil 毛 → 顺着毛摸 = 顺着某人的意" onChange={(e) => set('etymology', e.target.value)} /></label>
             {etymRef && <p className="nf-wikt muted small" lang="fr" title="Wiktionnaire 的词源原文，只作参考，不会自动填进去">Wiktionnaire · {etymRef}</p>}
+            {etymRef && (
+              <div className="row nf-hints">
+                {etymShort && <button type="button" className="pill nf-cand" title="按句式压缩的词源，填进去后再补上中文意思" onClick={() => set('etymology', etymShort)}>填入：{etymShort}</button>}
+                {etymZh && etymZh !== '…' && etymZh !== '翻译失败'
+                  ? <button type="button" className="pill nf-cand" onClick={() => set('etymology', etymZh)}>填入机翻：{etymZh.slice(0, 40)}{etymZh.length > 40 ? '…' : ''}</button>
+                  : <button type="button" className="pill" disabled={etymZh === '…'} onClick={translateEtym}>{etymZh === '…' ? '翻译中…' : etymZh ?? '机翻原文'}</button>}
+              </div>
+            )}
           </div>
           <div className="field">
             <label className="field"><span className="field-label">词族线索</span><input value={d.cueFamily} placeholder="例如：repérer 找出、标出" onChange={(e) => set('cueFamily', e.target.value)} /></label>
@@ -337,7 +397,7 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
 
       {meta && <details className="nf-block nf-more"><summary>归类 <span className="muted small">层级、来源、主题{mode === 'edit' ? '、牌组、日期' : ''}</span></summary>{meta}</details>}
 
-      {showErrors && errs.all.map((e) => <p key={e} className="form-error">{e}</p>)}
+      {showErrors && errs.all.filter((e) => !errs.issues.some((x) => x.msg === e)).map((e) => <p key={e} className="form-error">{e}</p>)}
     </div>
   );
 }
@@ -422,3 +482,19 @@ const BLANK: Note = {
   cueFamily: null, promptFr: null, intentZh: null, hint: null, clozeHint: null, clozeSentence: null, etymology: null, answerFr: null, extra: null, source: null, origin: null, altSentences: [], altIntents: [], layer: 'mid', cardTypes: ['recognition'],
   tags: [], usedCount: 0, usedAt: [], rot: 0, contrastGroup: null, contrastNote: null, frame: null, legacy: null, updatedAt: '2026-01-01T00:00:00.000Z', deleted: false,
 };
+
+/** 质量规则的问题：block 级（红，拦保存）和 warn 级（橙，提醒）；启发式规则可以点「不适用」放行这一条笔记 */
+function QualityIssues({ issues, onAllow, fixes }: { issues: Issue[]; onAllow: (rule: RuleId) => void; fixes?: Partial<Record<RuleId, { label: string; apply: () => void }>> }) {
+  if (!issues.length) return null;
+  return (
+    <ul className="qc-issues">
+      {issues.map((x) => (
+        <li key={`${x.rule}|${x.msg}`} className={x.level === 'block' ? 'red small' : 'warn small'}>
+          {x.level === 'block' ? '✕' : '⚠'} {x.msg}
+          {fixes?.[x.rule] && <button type="button" className="pill qc-allow nf-cand" onClick={fixes[x.rule]!.apply}>{fixes[x.rule]!.label}</button>}
+          {ALLOWABLE.has(x.rule) && <button type="button" className="pill qc-allow" title="规则判断错了：这条笔记以后不再查这一项" onClick={() => onAllow(x.rule)}>不适用</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}

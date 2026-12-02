@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDecks, useOnboarded } from './db/hooks';
 import { ensureDeck } from './db/actions';
 import { useSyncConfig } from './sync/engine';
@@ -11,15 +11,18 @@ import { AutoSync, SyncBadge } from './sync/SyncBadge';
 import { UpdateBadge } from './ui/UpdateBadge';
 import { Logo } from './ui/Logo';
 import { ReviewPage } from './features/review/ReviewPage';
-import { LibraryPage } from './features/library/LibraryPage';
-import { AddPage } from './features/add/AddPage';
-import { FramesPage } from './features/frames/FramesPage';
-import { StatsPage } from './features/stats/StatsPage';
-import { SettingsPage } from './features/settings/SettingsPage';
 import { Onboarding } from './features/Onboarding';
 import { LocalHint } from './features/LocalHint';
-import { Help } from './features/Help';
+import { dailySnapshot } from './db/snapshots';
 import { FrProvider } from './features/FrText';
+
+// 复习页在主包里；其他页面第一次打开时才加载（首屏少下载、少解析一半以上的代码）
+const LibraryPage = lazy(() => import('./features/library/LibraryPage').then((m) => ({ default: m.LibraryPage })));
+const AddPage = lazy(() => import('./features/add/AddPage').then((m) => ({ default: m.AddPage })));
+const FramesPage = lazy(() => import('./features/frames/FramesPage').then((m) => ({ default: m.FramesPage })));
+const StatsPage = lazy(() => import('./features/stats/StatsPage').then((m) => ({ default: m.StatsPage })));
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const Help = lazy(() => import('./features/Help').then((m) => ({ default: m.Help })));
 
 const NAV = [
   { key: 'review', label: '复习' },
@@ -81,6 +84,15 @@ export function App() {
 
   useHotkeys((k) => (k === '?' ? void setHelp(true) : false));
 
+  // 每日自动快照：打开时检查一次，开着的时候每小时再检查（跨过午夜也会补上）
+  useEffect(() => {
+    if (!onboarded) return;
+    const run = () => void dailySnapshot().catch((e) => console.warn('VCita：每日快照失败', e));
+    const first = window.setTimeout(run, 5000);
+    const t = window.setInterval(run, 3_600_000);
+    return () => { window.clearTimeout(first); window.clearInterval(t); };
+  }, [onboarded]);
+
   if (onboarded === undefined) return null;
   if (!onboarded && route !== 'settings') return <><Onboarding /><Toaster /></>;
 
@@ -112,16 +124,18 @@ export function App() {
       <main>
         {route === 'review' && <ErrorBoundary area="提醒"><LocalHint /></ErrorBoundary>}
         <ErrorBoundary key={route} area="页面">
+          <Suspense fallback={null}>
           {route === 'settings' ? <SettingsPage /> : !deckId ? <NoDeck />
             : route === 'review' ? <ReviewPage deckId={deckId} />
             : route === 'library' ? <LibraryPage deckId={deckId} />
             : route === 'add' ? <AddPage deckId={deckId} />
             : route === 'frames' ? <FramesPage deckId={deckId} />
             : <StatsPage deckId={deckId} />}
+          </Suspense>
         </ErrorBoundary>
       </main>
       </FrProvider>
-      {help && <Help onClose={() => setHelp(false)} />}
+      {help && <Suspense fallback={null}><Help onClose={() => setHelp(false)} /></Suspense>}
       <Toaster />
     </div>
   );

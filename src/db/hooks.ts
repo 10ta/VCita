@@ -5,8 +5,11 @@ import { getSettings, ONBOARDED_KEY } from './actions';
 import { studyDay } from '../lib/time';
 import { liveStore, useLiveStore } from './live';
 import { useMemo } from 'react';
-import { memoryMap, validWeights, type Memory } from '../srs/fsrs';
-import type { Settings } from '../schema';
+import { memoryMapCached, newMemoryCache, replayMemory, validWeights, type Memory } from '../srs/fsrs';
+import type { Card, Settings } from '../schema';
+
+/** useMemories 的缓存：没变的卡不重放 */
+const memCache = newMemoryCache();
 
 // 整表查询由所有页面共用（见 live.ts）：作答后卡片表只读一次，切换页面不用重新读
 const settingsStore = liveStore(getSettings);
@@ -38,8 +41,23 @@ export function useMemories(s: Settings | undefined): Map<string, Memory> | unde
   const fsrs = s?.scheduler === 'fsrs';
   return useMemo(() => {
     if (!s || !cards || !logs) return undefined;
-    return fsrs ? memoryMap(validWeights(s.fsrsWeights), cards, logs, s.dayStartHour) : new Map();
+    return fsrs ? memoryMapCached(memCache, validWeights(s.fsrsWeights), cards, logs, s.dayStartHour) : new Map();
   }, [fsrs, s?.fsrsWeights, s?.dayStartHour, cards, logs]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/**
+ * 一张卡的 FSRS 记忆状态：只读这张卡的日志（按索引），只重放这一张。
+ * 复习页只要当前这张卡的，用它代替 useMemories：作答后不用重读全部日志、重放全部卡
+ */
+export function useCardMemory(card: Card | null | undefined, s: Settings | undefined): Memory | null | undefined {
+  const id = card?.id ?? null;
+  const logs = useLiveQuery(async () => (id ? { id, logs: await db.logs.where('cardId').equals(id).toArray() } : null), [id]);
+  const fsrs = s?.scheduler === 'fsrs';
+  return useMemo(() => {
+    if (!s || !card) return null;
+    if (!fsrs) return null;
+    if (!logs || logs.id !== card.id) return undefined;
+    return replayMemory(validWeights(s.fsrsWeights), logs.logs, card, s.dayStartHour);
+  }, [fsrs, s?.fsrsWeights, s?.dayStartHour, card, logs]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** 当前学习日的日志（含墓碑，由调用方过滤） */
 export const useTodayLogs = (dayStartHour: number | undefined, now: number) => {

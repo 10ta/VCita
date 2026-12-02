@@ -4,10 +4,12 @@ import type { Memory } from '../../srs/fsrs';
 import { findConfusables } from '../../srs/confusable';
 import { suggestClusters } from '../../srs/clusterSuggest';
 import { useWiktLinks } from '../../lib/wikt';
+import { withSnapshot } from '../../db/snapshots';
 import { Fr, useNoteFreqs } from '../FrText';
 import { deleteNotes, groupContrast, mergeNotes, resetNotes, setSuspended, updateNotes } from '../../db/actions';
 import { THEMES, noteOrigin, type Card, type Note, type NoteOrigin, type Theme } from '../../schema';
-import { contrastLeaks, contentGaps, GAP_LABEL, markErrors, productionErrors } from '../../schema/validate';
+import { contentGaps, GAP_LABEL } from '../../schema/validate';
+import { checkNote } from '../../quality/rules';
 import { CONCEPT_LIST, isConcept } from '../../lib/concepts';
 import { addDaysToDay, fromIso, noonIso, studyDay } from '../../lib/time';
 import { isDue } from '../../srs/scheduler';
@@ -31,7 +33,7 @@ const STATUS: Array<[Status, string, string?]> = [
   // 弱项：在变成顽固卡之前先改句子、加线索
   ['forgot', '近 7 天忘过', '最近 7 个学习日里至少有一次评"忘了"'], ['lowease', '难记', '经常答困难或忘了的卡：FSRS 下难度 ≥ 7，SM-2 下倍率 < 2'],
   ['dup', '疑似重复', '单词、考查部分或整句相同，或例句高度相似；同组排在一起'],
-  ['badprompt', '题面有误', '例句的考查部分不是词条、或没把整个表达标进去；产出题的高亮没包住词条（词条的词露在高亮外）、高亮直接给出了答案；或辨析卡例句的空外面露出了答案线索（me suis、la / le、紧跟的介词）'],
+  ['badprompt', '题面有误', '例句或卡面（每个轮换版本）的考查部分不是词条、或没把整个表达标进去；产出题的高亮没包住词条（词条的词露在高亮外）、高亮直接给出了答案；或辨析卡例句的空外面露出了答案线索（me suis、la / le、紧跟的介词）'],
   ['confusable', '可能易混', '意思相近（中文意思里有同一个不常见的词）、拼写只差一个字母，或 Wiktionnaire 里互为近音词 / 同音词；两两排在一起。选中后"设为易混组"，就会生成辨析卡'],
   ['contrast', '易混组', '已经设成易混组的笔记，同组排在一起'],
   ['cluster', '表达群', '填了表达群的笔记，同群排在一起；上面列出 Wiktionnaire 里互为同义词、还不在同一个群里的笔记，点一下并成一群'],
@@ -157,7 +159,7 @@ export function LibraryPage({ deckId }: { deckId: string }) {
           case 'fixme': return !!n.fixme?.trim();
           case 'gaps': return contentGaps(n, isConcept).length > 0;
           case 'dup': return dups.has(n.id);
-          case 'badprompt': return productionErrors(n).length > 0 || markErrors(n).length > 0 || (!!n.contrastGroup && contrastLeaks(n, notes.filter((x) => x.contrastGroup === n.contrastGroup && x.id !== n.id)).length > 0);
+          case 'badprompt': return checkNote(n, { mates: n.contrastGroup ? notes.filter((x) => x.contrastGroup === n.contrastGroup && x.id !== n.id) : undefined }).some((x) => x.level === 'block' && x.rule !== 'structure');
         }
       })
       .sort((a, b) => {
@@ -254,7 +256,7 @@ export function LibraryPage({ deckId }: { deckId: string }) {
           {sel.size >= 2 && sel.size <= 6 && (
             <button type="button" className="pill" title="同一个词的同一个义项：合成一条笔记，其他搭配变成轮换例句、轮换题面和用法" onClick={() => setMerging(true)}>合并</button>
           )}
-          <button type="button" className="pill" onClick={() => void resetNotes(ids).then(() => done(`已重置 ${ids.length} 条为新卡`))}>重置为新卡</button>
+          <button type="button" className="pill" onClick={() => void withSnapshot('批量重置为新卡', () => resetNotes(ids)).then(() => done(`已重置 ${ids.length} 条为新卡`))}>重置为新卡</button>
           <button type="button" className="pill is-danger" onClick={() => setBatch('delete')}>删除</button>
         </div>
       )}
@@ -347,16 +349,16 @@ export function LibraryPage({ deckId }: { deckId: string }) {
       {editing && <NoteEditor note={editing} onClose={() => setEditing(null)} />}
       {study && <StudyDialog notes={sel.size ? list.filter((n) => sel.has(n.id)) : list} cardsByNote={cardsByNote} label={studyLabel(status, theme, kw, sel.size)} onClose={() => setStudy(false)} />}
       {merging && <MergeDialog notes={list.filter((n) => sel.has(n.id))} cardsByNote={cardsByNote} onClose={() => setMerging(false)} onMerge={async (keep, rest) => {
-        const r = await mergeNotes(keep, rest);
+        const r = await withSnapshot('合并笔记', () => mergeNotes(keep, rest));
         setMerging(false); done(`已合并成一条${r.moved ? `，挪过来 ${r.moved} 张卡（复习记录保留）` : ''}`);
       }} />}
       {batch && <BatchDialog kind={batch} count={ids.length} decks={decks ?? []} clusters={batch === 'topic' ? CONCEPT_LIST : [...new Set(notes.map((n) => n.cluster?.trim()).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'zh'))} onClose={() => setBatch(null)} onApply={async (v) => {
         if (batch === 'theme') { await updateNotes(ids, () => ({ tags: v as Theme[] })); done(`已设置 ${ids.length} 条的主题`); }
-        if (batch === 'deck') { await updateNotes(ids, () => ({ deckId: v as string })); done(`已移动 ${ids.length} 条`); }
+        if (batch === 'deck') { await withSnapshot('批量移动牌组', () => updateNotes(ids, () => ({ deckId: v as string }))); done(`已移动 ${ids.length} 条`); }
         if (batch === 'date') { await updateNotes(ids, () => ({ createdAt: noonIso(v as string) })); done(`已修改 ${ids.length} 条的日期`); }
         if (batch === 'cluster') { const c = (v as string).trim(); await updateNotes(ids, () => ({ cluster: c || null })); done(c ? `已把 ${ids.length} 条放进表达群「${c}」` : `已把 ${ids.length} 条移出表达群`); }
         if (batch === 'topic') { const t = (v as string).trim(); if (t) { await updateNotes(ids, (n) => ({ topics: [...new Set([...(n.topics ?? []), t])] })); done(`已给 ${ids.length} 条加上概念「${t}」`); } }
-        if (batch === 'delete') { await deleteNotes(ids); done(`已删除 ${ids.length} 条`); }
+        if (batch === 'delete') { await withSnapshot('批量删除', () => deleteNotes(ids)); done(`已删除 ${ids.length} 条`); }
       }} />}
     </div>
   );

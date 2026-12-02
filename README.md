@@ -1,465 +1,231 @@
 # <img src="docs/logo.svg" width="28" height="28" align="top" alt=""> VCita
 
-单用户的间隔重复背词 Web App。纯静态站点，数据存在浏览器本地（IndexedDB），
-可同步到你自己的**私有** GitHub 数据仓库的 `VCita/` 目录。同步机制与 TimeEncre 相同，两个 app 可以共用一个数据仓库。
+**English** · [简体中文](README.zh-CN.md)
 
-## 功能
+A local-first spaced-repetition app for French expressions: runs in your browser, syncs to your own private GitHub repo.
 
-- **笔记 → 卡片 → 复习日志**三层结构：内容只写一次，一条笔记按需生成认读、产出、挖空三种卡；易混组里的词再各生成一张辨析卡
-- **TCF 错题**：添加 → 错题，一道题记一条（原文答案句、正确选项、我的错选、为什么选它），复制给 Claude 讲解，勾出看似认识、合起来不懂的语块和义项，做成错题卡（来源"错题"，新卡最先出）；卡型**改写**已停用（旧卡照常复习）；认读卡可以写**义项**（考的是哪一个意思），背面最先显示；多义词可以写**其他语境**（一行一条「搭配 → 意思」，只作参考、不考）
-- **关联**：同词同义的笔记合并（词库勾选 → 合并：轮换例句、产出题、用法并进来，缺的卡型连复习记录挪过来）；能互换的说法进**表达群**（背面回想）；近义但用法不同进**易混组**（辨析卡）；意思相关、不能互换的挂**话题**（可以多个，背面最下面「关联」列出，只展示不考）
-- **卡片背面固定分区**：用法 · 常用搭配 | 其他语境 / 词源 | 词族 / 注意（有内容才出现）/ 出处。格子位置固定，空的显示虚线占位；「补充」按开头的标记（高频、⚠、原文、已有卡…）分进各区。分区标题样式在 设置 → 界面 里选：文字 / 线性图标 / 图标 + 区色。鼠标停在评分按钮上显示评分标准（不影响点击，离开就消失）
-- **核心 / 中频**两层：核心词默认认读 + 产出两张卡，中频只认读；编辑器里实时预览三种卡
-- **FSRS-6 调度**（可换回 SM-2）：按目标保持率排期，参数可以用自己的复习记录优化；四级评分、学习步骤、重学步骤、每日新卡上限、新卡穿插复习、相对逾期排序、一键分散积压、同一条笔记的卡当天只出一张；负荷预测比较不同的每日新卡数
-- **常用词先学**：新卡同一层里按 Lexique 词频从高到低出
-- **阴阳性**：卡面上的名词按阴阳性加下划线颜色，悬停看另一个性的形式和词尾规则（带可靠度和例外）
-- **Wiktionnaire 离线数据**：近音词、同音词、同义词、词族和词源原文做成随站点发布的索引，给易混组、表达群、词族线索、词源四处提供候选（只是建议，点一下才生效）
-- **产出卡逐词对照**：写出的答案和标准答案逐词比较，重音、阴阳性错误单独标出
-- **顽固卡**：遗忘达到阈值（默认 8 次）自动暂停，进入"待改造"
-- **输入即翻译**：回车立即入库，后台用 Google 翻译填两种目标语言，可以连续输入
-- **卡片旋转**和**题面切换**：每张卡可以单独旋转题面；复习页顶部可以整体切换用哪种语言出题
-- **撤销 + 全键盘操作**
-- **统计**：保持率（年轻 / 成熟分开，按卡型、主题拆开）、作答用时、顽固卡、未来 30 天到期量、产出使用次数
-- **分拣**：词库里按已稳定、待改造、待补句子、核心、待补产出、近 7 天忘过、难记、疑似重复、题面有误、可能易混、易混组、表达群、群里没想起筛选，可按遗忘 / 难度 / 到期 / 词频排序，配合批量操作
-- **例句 / 场景轮换**：笔记可以有备用例句和备用产出题，认读、挖空、产出卡按复习次数轮换，记住的是词本身而不是某个句子
-- **发音 / 听力认读**：复习页一个"发音"开关（关 / 自动读 / 听·核心词 / 听·全部）。只自动读法语，中文题面和挖空翻面后读法语答案；"听"档的认读卡正面只播放句子，R 重听
-- **挖空内联提示**：`{{答案::提示}}`，横线处显示提示（优先于笔记的挖空提示）
-- **自定义学习**：用词库的筛选结果临时开一轮（Anki 的筛选牌组）
-- **批量导入**：每行一条，`句子（含 {{…}}）| 中文 | 英语 | 出处 | 主题`
-- **8 个主题**：TRAVAIL · SOCIÉTÉ · TECHNOLOGIE · ENVIRONNEMENT · MÉDIAS · ÉDUCATION · SANTÉ · GÉNÉRAL
-- **GitHub 同步**：每次同步一个提交，多设备按"较新者胜出"合并；没有改动不产生提交。仓库里存 `.json.gz`；直连 api.github.com 不通时自动改走本站转发 `/api/gh`
-- 发音走 Google TTS；部署在 CF Pages / Vercel 时随站点发布一个同源代理，不可用时退回浏览器自带语音（只用对应语言的声音，没有就不读）。刷新后浏览器不允许自动播放，自动发音会等第一次按键或点击时再播
-- 发音缓存：代理可用时，音频下载后存进本机（IndexedDB 的 audio 表，不同步），按最近使用保留 2000 条（约 30–50 MB），重听、再出现、离线都不用再请求；直连 Google 拿不到音频数据，那条路照旧直接播放
-- 提前准备：出卡时就下载这张卡翻面后要读的法语，并按"这张已答"预测下一张卡、下载它出题时 / 翻面后要读的（规则和自动发音一致）；同时把这张卡和预测的下一张卡的目标表达（含产出卡题面上高亮的换说法）的划词结果查好。都只是预热缓存，预测错了照旧现读现查
-- 悬停查词（只用鼠标；手机照旧长按选词）：复习卡背面的目标表达悬停 0.25 秒弹出划词气泡（结果已提前查好，不记"遇见"）；其他任何法语词悬停满 1 秒弹出。鼠标离开词和气泡就关；正面、听力卡遮住的文字、选中文字打开的气泡不受影响
-- 动词表（约 2 MB）在词典加载完后趁空闲预加载，第一次划词不用等
+![Back of a recognition card: the target expression highlighted in a sentence, meaning, frequency rank and fixed back zones](docs/assets/review.png)
+*Back of a recognition card. The UI is in Chinese.*
 
-## 本地运行
+Live: <https://vocabforge-dgx.pages.dev>. It opens empty; everything you add stays in your browser.
+
+## Contents
+
+- [Why VCita?](#-why-vcita)
+- [Highlights](#-highlights)
+- [Quick Start](#-quick-start)
+- [Usage](#-usage)
+- [Data & Privacy](#-data--privacy)
+- [Deployment](#-deployment)
+- [Configuration](#-configuration)
+- [How It Works](#-how-it-works)
+- [Project Structure](#-project-structure)
+- [Development](#-development)
+- [Limitations & Roadmap](#-limitations--roadmap)
+- [Documentation](#-documentation)
+- [Acknowledgements](#-acknowledgements)
+- [License](#-license)
+
+## 💡 Why VCita?
+
+Flashcard apps test whether you recognise a word. A learner preparing for a writing and speaking exam needs more: to know which expression fits a situation, to produce it with the right preposition, and to tell it apart from look-alikes. VCita is built around the **expression**, not the word: one note holds an expression and its example sentences, and the app generates the cards that train each of those skills, scheduled with FSRS.
+
+- ✅ Good fit: one learner (Chinese-speaking, learning French) who builds a personal deck of expressions from their own reading, mistakes and corrected essays, and wants it portable and free to host.
+- ❌ Not a fit: shared or classroom decks, ready-made course content, or a UI in another language. Use Anki for those.
+
+## ✨ Highlights
+
+- **One note, several cards**: recognition, cloze, production (rewrite a plainer wording into the target expression) and contrast cards for confusable expressions.
+- **Cards test the whole expression**: a single rule set blocks cards that highlight only part of it (`faire l'impasse {{sur}}`), leak the answer, or give away a contrast. Imported packs are checked by the same rules.
+- **FSRS-6 scheduling**, with common words first and an even mix of new and due cards. SM-2 is still available.
+- **Rich card backs from offline data**: usage, etymology, word family, plainer and stronger alternatives with CEFR levels, and noun gender with ending rules. Lexique, Wiktionnaire, RL-fr and FLELex ship with the site.
+- **Expression groups**: "how else can I say this" recall on the card back, for writing.
+- **No account, no server**: works offline in the browser; optional sync to a private GitHub repo you own.
+- **Safety nets you don't have to think about**: daily and before-bulk-action snapshots with one-tap rollback, and automatic repair of review state after two devices reviewed the same card.
+
+## 🚀 Quick Start
+
+Requires Node.js 22 (see `.node-version`).
 
 ```bash
+git clone https://github.com/10ta/VCita.git
+cd VCita
 npm install
-npm run dev      # 开发
-npm test         # 单元测试
-npm run build    # 产物在 dist/
+npm run dev
 ```
 
-## 部署
+Open http://localhost:5173 and choose **直接开始（仅存本机）** (start locally). Type an expression on the **添加** (Add) page and press Enter: a recognition card appears in **复习** (Review).
 
-这是需要**构建**的 Vite 项目：源码（`src/*.tsx`）不能直接发布，必须先 `npm run build`，再发布产物目录 `dist/`。
-构建命令或输出目录留空，平台会把源码原样发布，页面是空白，Console 里报
-`Failed to load module script ... MIME type of "application/octet-stream"`。
+## 🧭 Usage
 
-纯静态，不需要任何环境变量。`base: './'` + hash 路由，部署在根路径或子路径都能用。
-`.node-version` 指定了 Node 22（Vite 8 需要 Node 20.19+ / 22.12+），两个平台都会读取。
+### Add cards
 
-两个平台都会在你推送到 `master` 时自动重新部署。
+Write the expression once and add example sentences in plain text: the expression is marked automatically. A note becomes a production card when one of its sentences gets a plainer wording to rewrite. While you type, the form offers Wiktionnaire senses and examples, a condensed etymology and concept suggestions; each one is filled in only when you tap it. Bulk import takes one line per note.
+
+→ [docs/GUIDE.md › 加卡](docs/GUIDE.md#加卡)
+
+### Review
+
+Press `Space` to reveal the answer and `1`–`4` to grade. On production cards you can type your answer first and compare it word by word. The back shows fixed zones (usage, other contexts, etymology, word family, alternatives, source), always in the same position. `?` lists all shortcuts.
+
+→ [docs/GUIDE.md › 复习](docs/GUIDE.md#复习)
+
+### Keep the deck clean
+
+The library filters notes by problem: wrong highlight, missing content, confusable pairs, duplicates, cards you keep forgetting, and cards flagged ⚑ during review. Bulk actions then fix whole groups at once. Notes that fail a quality rule on import land in ⚑ 待修 (to fix) and stay out of review until fixed.
+
+→ [docs/GUIDE.md › 质量规则](docs/GUIDE.md#质量规则) · [整理词库](docs/GUIDE.md#整理词库)
+
+### Sync across devices
+
+Settings → GitHub 同步: create a private repo and a fine-grained token, paste both, then tap 立即同步 (sync now). Other devices connect to the same repo to get the same data.
+
+→ [docs/DATA.md › 连接 GitHub 数据仓库](docs/DATA.md#连接-github-数据仓库)
+
+### Back up and roll back
+
+Settings → 数据: export a `.json.gz` backup, or open **自动快照** (snapshots) and tap 恢复到这里 (restore to here) to roll the whole deck back to that moment.
+
+→ [docs/DATA.md › 无感的边界处理](docs/DATA.md#无感的边界处理)
+
+## 🔒 Data & Privacy
+
+| What | Where | Synced |
+|---|---|---|
+| Notes, cards, review logs, decks, settings | Browser IndexedDB (`vcita`) | ✅ to `VCita/*.json.gz` in your repo |
+| GitHub repo, branch, directory, token | IndexedDB, this device only | ❌ (never in backups) |
+| Snapshots, audio cache, lookup cache | IndexedDB, this device only | ❌ |
+| UI preferences, reminder timestamps | `localStorage`, this device only | ❌ |
+
+- Without a repo, VCita runs in **local mode**: everything works, but the data exists only in this browser. The app asks for persistent storage and reminds you to sync or export.
+- The token needs only **Contents: Read and write** on that single repo. Fine-grained tokens can't be limited to a directory, so the token can read the whole repo. To revoke it, go to GitHub → Settings → Developer settings → Fine-grained tokens.
+- Network calls: `api.github.com`, or this site's `/api/gh` relay when GitHub is unreachable directly (sync); Google Translate and MyMemory (meanings); Google TTS via `/api/tts` (audio); `fr.wiktionary.org` (lookups). The relays forward requests and store nothing.
+
+> [!WARNING]
+> Browser storage is per site address: `*.pages.dev` and `*.vercel.app` hold separate data. On a new address, use 从 GitHub 数据仓库恢复 (restore from repo).
+
+## 🚢 Deployment
+
+Static Vite build with no environment variables. Pushing to `master` redeploys both hosts.
 
 ### Cloudflare Pages
 
-1. Dashboard → **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**，选择本仓库
-2. **Set up builds and deployments** 页面：
-
-   | 项目 | 填写 |
-   |---|---|
-   | Production branch | `master` |
-   | Framework preset | `None`（或 `Vite`，效果一样，下面两项以手填为准） |
-   | Build command | `npm run build` |
-   | Build output directory | `dist` |
-   | Root directory (advanced) | 留空。**只有**项目文件不在仓库根目录、而是在子目录（比如 `vcita/`）时，填这个子目录 |
-   | Environment variables | 不需要。如果构建日志提示 Node 版本过低，加 `NODE_VERSION` = `22` |
-
-3. **Save and Deploy**。构建日志里应该能看到 `vite build` 和 `✓ built in …`
-4. 打开 `https://<项目名>.pages.dev`，应该看到"第一次打开"的三选一页面
-
-`functions/api/tts.js`、`functions/api/gh.js` 会自动发布为 Pages Function（发音代理、GitHub 同步转发），不需要额外设置。
-
-**已经用错误配置部署过**：项目 → **Settings** → **Builds & deployments** → **Build configuration** → **Edit**，按上表改好，
-然后到 **Deployments**，对最新一次点 **⋯ → Retry deployment**。
+- Build command: `npm run build`
+- Output directory: `dist`
+- `functions/api/tts.js` and `functions/api/gh.js` deploy automatically as Pages Functions.
 
 ### Vercel
 
-1. Dashboard → **Add New…** → **Project** → 导入本仓库
-2. **Configure Project** 页面：
+- Framework preset: Vite. Build command: `npm run build`. Output directory: `dist`.
+- `api/tts.js` and `api/gh.js` deploy automatically as Edge Functions.
 
-   | 项目 | 填写 |
-   |---|---|
-   | Framework Preset | `Vite`（一般会自动识别） |
-   | Root Directory | 仓库根目录；项目在子目录时选那个子目录 |
-   | Build Command | `npm run build`（展开 Build and Output Settings 确认） |
-   | Output Directory | `dist` |
-   | Install Command | 默认（`npm install`） |
-   | Environment Variables | 不需要 |
+### Verify
 
-3. **Deploy**，完成后打开 `https://<项目名>.vercel.app`
+Open the site and you should see the first-run screen. `https://<site>/api/tts?q=bonjour&tl=fr` should return an mp3. A blank page means the build step was skipped.
 
-`api/tts.js`、`api/gh.js` 会自动发布为 Edge Function（发音代理、GitHub 同步转发）。
-Node 版本：项目 → **Settings** → **General** → **Node.js Version** 选 22.x（`.node-version` 通常已生效，这里确认一下）。
+→ Step-by-step setup and the full checklist: [docs/DEPLOY.md](docs/DEPLOY.md)
 
-**改配置后重新部署**：项目 → **Settings** → **Build and Deployment** 改好后，到 **Deployments**，对最新一次点 **⋯ → Redeploy**。
+## 🔧 Configuration
 
-### 部署后检查
+No environment variables or config files. Everything is set in the app and takes effect immediately:
 
-| 检查 | 期望结果 |
-|---|---|
-| 打开站点 | 看到"第一次打开"三选一（空白页 = 没有构建，见上文） |
-| 访问 `https://<站点>/api/tts?q=bonjour&tl=fr` | 浏览器播放或下载一段 mp3（发音代理正常） |
-| 访问 `https://<站点>/api/gh?p=/repos/<你>/<数据仓库>` | 返回 JSON（没带令牌时是 GitHub 的 404 / 401 信息，说明转发函数在工作）；返回网页说明函数没发布 |
-| 添加页输入一个词 | 几秒内出现中文和英文翻译 |
-| 设置 → GitHub 同步 → 检查并保存 | 显示仓库信息，没有报错 |
-
-两个平台用的是同一份构建产物、同一个数据仓库，任选一个网址使用即可；另一个作为备用。
-注意浏览器数据按**网址**隔离：`*.pages.dev` 和 `*.vercel.app` 是两份独立的本地数据，换网址使用时选"从 GitHub 数据仓库恢复"即可。
-
-部署出去的站点只是一个空壳：数据只在你自己的浏览器和私有数据仓库里，别人打开网址看到的是空界面。
-
-## 第一次打开
-
-二选一，都不用先填令牌：
-
-| 选项 | 什么时候用 |
-|---|---|
-| **直接开始（仅存本机）** | 全新使用。不需要 GitHub 和令牌 |
-| **从 GitHub 数据仓库恢复** | 已经在别的设备上用过。在设置里连接同一个仓库，保存后会自动同步一次，把数据拉下来。**不要**先导入备份，否则同一批词会变成两份 |
-
-**本机模式**：没连数据仓库时功能全部可用，数据只在这个浏览器里（IndexedDB，已申请持久存储）。顶栏徽标显示"仅存本机"，点它跳到设置里的同步一节：持久存储状态（没授予时可再申请）、上次导出备份的时间、分步连接指南。有词以后，复习页顶部会提醒连接同步或导出备份；导出一次或点"两周内不再提醒"后两周内不再出现（这两个时间只存在本机 `localStorage`）。之后再连接仓库，本机已有的词会在第一次同步时推上去。
-
-## 连接 GitHub 数据仓库
-
-1. 建一个**私有**仓库（公开仓库会被拒绝），或者直接用 TimeEncre 的数据仓库。VCita 只读写其中的数据目录（默认 `VCita/`）。
-2. 生成 **fine-grained personal access token**：Repository access 只选这个仓库，Permissions 只开 `Contents: Read and write`，设置过期时间。不要用 classic token。
-3. 打开 app → 设置 → GitHub 同步，填仓库（`owner/repo` 或完整网址）、数据目录和令牌，点"检查并保存"。
-4. 打开"自动同步"：打开 app 时、停止改动 3 分钟后、切到后台时、一轮复习结束时各同步一次。
-
-⚠️ fine-grained token 只能限定到仓库、不能限定到目录：和 TimeEncre 共用仓库时，两个 app 的令牌都能读写对方的数据。
-令牌保存在各设备浏览器本地，不会随备份导出；"清空本地数据"会保留它。
-
-**备份**（设置 → 数据，设置页最上面）：导入备份（选文件或把 JSON 拖进虚线框）/ **从剪贴板导入** / 导出备份（复制了备份 JSON 后直接点；剪贴板读不到或内容不是备份时只弹一条提示）。导入按"较新者胜出"逐条合并，可以重复导入。导出有两种：**.json.gz**（gzip 压缩，约为原来的十分之一）和 **JSON**（不压缩）；两种都不缩进，和默认值相同的字段（null、false、0、空串、空列表）不写，导入时自动补回。导入时两种文件都能直接选。GitHub 同步的文件格式不受影响。
-
-**一次同步做了什么**（请求数与文件数无关，除了第 2 步）：
-
-1. 读远端分支头和数据目录的文件列表（2–3 个请求）
-2. 下载远端变过的文件：**8 个并发**。日常同步一般只有 1–3 个文件；新设备第一次同步要下载全部文件（几十个），几秒完成
-3. 在一个事务里合并进本地（界面只刷新一次），计算本地变过的文件：每个文件按"里面所有对象的 id + 修改时间"做签名，签名没变就直接用上次的序列化结果和 SHA，只有真正变了的文件才重新序列化
-4. 把所有变过的文件放进**一个提交**推上去（3 个请求：建树、建提交、移动分支）。没有变化就不提交
-
-右上角的"N 个文件待同步"全局只算一份，用的是同一套缓存；连续作答时在最后一次改动 0.4 秒后才算，不会每答一张就把整个词库重新序列化一遍。
-
-本地还没有任何数据时不会推送任何东西，所以新设备连接后不会往仓库里写一个空牌组。
-
-## 复习算法
-
-默认用 **FSRS-6**（Anki 23.10 起的默认算法，公式同 [fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs)，实现在 `src/srs/fsrs.ts`，测试对照 fsrs-rs 的结果）；设置 → 记忆算法 可以换回 SM-2。
-
-### FSRS
-
-- 每张卡有**稳定性** S（过 S 天记住的概率降到 90%）和**难度** D（1–10）。作答后按评分和"距上次复习多少个学习日"更新；同一天里的复习（学习步骤）用短期公式
-- 复习卡的间隔 = 记住的概率降到**目标保持率**（默认 90%，设置里 70%–99%）的那一天；困难 ≤ 良好 < 容易。逾期多久已经在记忆模型里了，不另加逾期加成
-- 学习步骤（默认 10 分钟、1 天）和重学步骤（默认 10 分钟）照常走；毕业间隔、重学后的间隔都由 FSRS 给，不用"毕业间隔""倍率"这些 SM-2 参数
-- **记忆状态不存在卡片上**：每次从这张卡的复习日志重放出来。所以切换算法、换参数都不改任何数据，同步也不会多出改动；撤销的日志（墓碑）不算。日志不完整的老卡（第一条日志不是从新卡开始，或者一条日志都没有）从当时的 SM-2 间隔和倍率换算初始状态（同 fsrs-rs 的 `memory_state_from_sm2`）
-- **参数**：默认是 FSRS-6 的默认参数。用自己的复习记录优化出来的参数预测更准：把导出的备份交给 Claude，用 fsrs-rs 优化后把 21 个数粘贴到 设置 → 记忆算法 → FSRS 参数（Anki 里复制的也能用）
-- 卡片标签显示"记住 xx%"（现在还记得的概率）和"难度"；词库的"难记"筛选和"最难记"排序在 FSRS 下按难度
-- **负荷预测**（设置 → 每日）：按 FSRS 模拟未来 30 天，比较每天不同新卡数时平均每天要复习多少次、最多的一天、大约用时（按自己的作答用时中位数）、待学新卡多少天学完
-
-### SM-2
-
-| 评分 | 新卡 / 学习中 | 复习卡 |
+| Where | What | Scope |
 |---|---|---|
-| 1 忘了 | 回到第一个学习步骤（10 分钟） | 遗忘 +1，倍率 −0.2，进入重学（10 分钟），之后间隔 = 原间隔 × 0.5（最少 1 天） |
-| 2 困难 | 重复当前步骤 | 间隔 × 1.2，倍率 −0.15 |
-| 3 良好 | 下一个学习步骤；走完后毕业，间隔 3 天 | 间隔 × 倍率 |
-| 4 容易 | 直接毕业，间隔 4 天 | 间隔 × 倍率 × 1.3，倍率 +0.15 |
+| Settings → 每日 / 出卡顺序 / 记忆算法 | New cards per day, order, FSRS retention and parameters | Synced (`profile.json`) |
+| Settings → 界面 | Back-zone headings, gender underline, cloze letters, add-page defaults | Synced |
+| Settings → GitHub 同步 | Repo, branch, data directory (default `VCita`), token, auto-sync | This device |
+| Settings → 牌组 | Decks and their languages | Synced |
 
-- 倍率（ease）初始 2.5，最低 1.3，越低说明越难记
-- 1 天以上的步骤和所有复习间隔都对齐到**学习日**开始（默认凌晨 4 点切换），凌晨复习仍算前一天
-- 间隔加随机扰动（默认 ±5%，幅度可以改，填 0 关闭；3 天以下的间隔不扰动），避免同一天加的卡永远挤在同一天到期
-- **逾期加成**：复习卡逾期 d 天后答对，按 Anki 的方式把逾期算进去——困难用 (间隔 + d/4) × 1.2、良好用 (间隔 + d/2) × 倍率、容易用 (间隔 + d) × 倍率 × 1.3；但每个按钮因逾期多出来的天数最多 **30 天**（`逾期加成上限`，0 = 不加成）。例：间隔 1 天、倍率 1.9、逾期 158 天的卡点良好 → 3 + 30 = 33 天，而不是 152 天
-- 出题顺序：到期的学习 / 重学卡最先 → 到期的复习卡与新卡
-  - `新卡出现时机`：**穿插**（默认，Anki 的 Mix with reviews）= 新卡按"今天新卡总数 : 复习总数"的比例均匀插在复习中，复习积压时新卡也照常出；**复习完再出** = 有到期复习卡时不出新卡
-  - `新卡顺序`：**重点主题 → 核心 → 中频，同层常用词先出**（默认）= 设置里勾选的重点主题的新卡最先出，其次是核心（要用出来的词），最后中频；同一层里按词频从高到低；**常用词先出（不分层）** = 重点主题之后只按词频；**按添加时间** = 先加的先出
-    - 词频：[Lexique 3.83](http://www.lexique.org) 的原形词频（法语电影字幕和书籍的平均，每百万词出现次数）。短语取其中最不常用的那个实词（`écoper d'une amende` 看 écoper），qqch、括号里的说明不算；查不到的排在同一层最后。词库里每条笔记显示"频 N"，可按"最常用"排序
-    - 依据：词汇覆盖率研究（Nation）——最常用的几千个词覆盖了日常文本的绝大部分，先学常用词每张卡的回报最高
-  - `新卡额度拆分`：**按来源**（默认）= 每日新卡上限的 `freshShare`%（默认 60%）留给**挖矿卡**（从自己的输入里摘的，语境越新越好记），挖矿卡里最新添加的先出；其余额度按`新卡顺序`消化**词表卡**（批量导入的）；**按添加时间** = 最近 `freshDays` 天（默认 7）添加的卡占这份额度、越新越先，更早的按`新卡顺序`；**不拆分** = 只按`新卡顺序`。一份用不完的额度让给另一份；出卡顺序：新鲜份额 → 其余份额 → 互相让出的部分
-    - 来源：笔记的 `origin`（`mined` / `list`）。添加页的"来源"开关（记住上次的选择）、批量导入（默认词表）、编辑笔记里设置；词库可按来源筛选、批量设为挖矿 / 词表。没标过（`null`）的按出处推断：填了出处算挖矿，没填算词表
-  - `复习卡顺序`：**相对逾期**（默认）= 逾期时长 ÷ 间隔从大到小，最可能已忘的先出（设了每日复习上限时，被截掉的是最不危险的；被截掉的张数在复习页显示为"超出上限"。语言学习建议复习不设上限，用新卡数量控制负担）；**按到期时间** = 最早到期的先出
-  - 同一条笔记的卡当天只出一张；没有别的卡时，20 分钟内到期的学习卡提前出（刚答完的那张除外，否则只剩它时点"困难"会立刻又出来；这时页面显示到期时间和"现在就提前复习"按钮）
-- **分散积压**（设置 → 每日）：把今天之前就到期的复习卡一次性均匀改到"今天起 N 天"内到期（相当于 Anki 的"设置到期日"填一个范围）。遗忘次数多、倍率低、相对逾期大的排在前面；只改到期日，不改间隔和倍率，会随同步生效
+Every option is described in place in the app, with its default. The scheduling options are explained in [docs/ALGORITHM.md](docs/ALGORITHM.md).
 
-参数分在 **设置 → 每日 / 出卡顺序 / 记忆算法** 三组里，改了立刻生效，随 GitHub 同步到其他设备。每一项的说明末尾写着默认值；每组右上角的「恢复默认」先列出会改哪些项，确认后才改（每日切换时间、时区和自己优化的 FSRS 参数不会被恢复）。
+## 🧠 How It Works
 
-## 快捷键（复习页）
+```mermaid
+flowchart LR
+  UI[React UI] --> DB[(IndexedDB<br/>notes · cards · logs)]
+  DB --> Q[Queue + FSRS]
+  DB <--> S[Sync engine]
+  S <-->|Git Data API| GH[(Your private repo<br/>VCita/*.json.gz)]
+  S -.->|fallback| R[/api/gh relay/]
+  UI -.-> D[Offline dictionaries<br/>lazy, chunk-parsed]
+  DB --> SN[(Local snapshots)]
+```
 
-| 键 | 作用 |
+- **Note → cards → review logs** → content is written once; each card type is a view of the same note, so fixing a note fixes every card.
+- **Memory state is replayed from logs** → switching FSRS/SM-2 or changing parameters never rewrites data, and undo is just a tombstone.
+- **Last writer wins per record, with deterministic files** → one commit per sync, readable diffs in Git, and no server to run.
+- **One quality rule set at every entry point** → the editor, imports, library filters and the pack checker always agree.
+- **Static data over generated data** → alternatives, levels, etymology and gender come from bundled dictionaries, so cards stay consistent and work offline.
+
+→ Algorithms: [docs/ALGORITHM.md](docs/ALGORITHM.md) · sync format and edge cases: [docs/DATA.md](docs/DATA.md)
+
+## 📁 Project Structure
+
+```text
+.
+├── src/
+│   ├── schema/      # zod schemas (v2) and file migrations
+│   ├── db/          # Dexie database, all writes, hooks, snapshots, merge repair
+│   ├── quality/     # card quality rules and the import gate
+│   ├── srs/         # FSRS-6 / SM-2, queue, forecast, relations (pure functions)
+│   ├── sync/        # GitHub sync engine, file serialization, settings UI
+│   ├── io/          # backup import/export, bulk import, LWW merge
+│   ├── lib/         # time, speech, dictionaries (gender/, wikt/, alts/), etymology, concepts
+│   ├── features/    # pages: review, library, add, frames, stats, settings; note form
+│   └── ui/          # shared components, hotkeys, preferences
+├── functions/api/   # Cloudflare Pages Functions: TTS proxy, GitHub relay
+├── api/             # Vercel Edge Functions: same two endpoints
+├── scripts/         # build the offline dictionary files from upstream data
+├── tests/           # Vitest, incl. in-memory GitHub, audit, pack check, benchmark
+└── docs/            # guide, algorithms, data & sync, deployment, data sources
+```
+
+## 🔨 Development
+
+```bash
+npm run dev         # dev server on http://localhost:5173
+npm test            # unit tests
+npm run build       # type check + production build into dist/
+npm run check-pack  # VCITA_PACK=<pack.json> — check an import pack against the quality rules
+npm run audit       # VCITA_EXPORT=<export> — run every rule over a full export
+npm run bench       # VCITA_BENCH=1 — timings for answer, queue, sync serialization, parsing
+```
+
+Release: `./update.sh` runs tests and the build, then pushes `master`. Both hosts deploy automatically. Changes are applied as patches with `git am -3`. Conventions and invariants for code changes are in [AGENTS.md](AGENTS.md).
+
+## 🚧 Limitations & Roadmap
+
+- Chinese UI only; French is the only language with dictionary support (other decks work without the extras).
+- If two devices edit the same note between two syncs, the newer whole note wins and the other device's field edits are lost, with no warning.
+- Not a PWA yet: no install-to-home-screen, and the card back gets long on phones.
+
+| Area | Status |
 |---|---|
-| `空格` / `回车` | 显示答案；已显示时 = 良好 |
-| `1` – `4` | 评分 |
-| `U` | 撤销上一次评分 |
-| `S` | 跳过（本轮不再出现） |
-| `P` | 暂停这张卡（词库"已暂停"里可恢复） |
-| `E` | 就地编辑这条笔记（弹窗） |
-| `H` | 产出卡：显示首字母提示（默认收起，想不出来再看） |
-| `L` | 跳到词库（卡片右上角"✎ 词库"），只显示这条笔记并打开编辑；顶部"返回复习" |
-| `?` | 说明 |
+| Data safety | ✅ Daily and before-action snapshots with rollback; review-state repair; clock-skew guard |
+| Quality rules at entry | ✅ One rule set in the editor, imports, library and `check-pack` |
+| In-app card adding | ✅ Wiktionnaire senses and examples, etymology and concept suggestions |
+| Performance | ✅ Per-card memory on review, pages split from the main bundle, chunked dictionary parsing, cached sync hashes |
+| Mobile & offline (PWA) | Next |
+| Layered card back (answer first, details on demand) | Planned |
+| Learning-effect feedback (production accuracy trend, recurring mistakes) | Planned |
 
-快捷键在捕获阶段处理，不会被"空格 = 播放/暂停"类浏览器扩展抢走；输入框和弹窗里不生效。
+## 📚 Documentation
 
-## 数据格式
+- [docs/GUIDE.md](docs/GUIDE.md): User guide in Chinese, covering adding cards, card types, quality rules, review, library filters, statistics and the full feature list.
+- [docs/ALGORITHM.md](docs/ALGORITHM.md): FSRS-6 and SM-2 details, new-card order and quota split, backlog spreading.
+- [docs/DATA.md](docs/DATA.md): Connecting GitHub, what one sync does, file layout, merge rules, snapshots and edge-case handling.
+- [docs/DEPLOY.md](docs/DEPLOY.md): Cloudflare Pages and Vercel setup step by step, plus the post-deploy checklist.
+- [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md): Bundled dictionary files, how to regenerate them, and their licenses.
+- [AGENTS.md](AGENTS.md): Commands, invariants and gotchas for AI coding agents.
 
-全部是 JSON。时间为带时区的 ISO 8601（毫秒），id 为 UUIDv7（迁移来的数据沿用旧 id 加前缀）。
-每个文件都有 `schemaVersion`（当前为 2），读取时经 `src/schema/index.ts` 的迁移链升级到当前版本；
-遇到比程序新的版本会拒绝写入。结构定义见 `src/schema/v2.ts`。
+## 🙏 Acknowledgements
 
-数据仓库中的布局（每个文件 gzip 压缩，带 `.gz` 后缀）：
+- [FSRS](https://github.com/open-spaced-repetition/fsrs-rs): the scheduling model and reference implementation.
+- [Lexique 3](http://www.lexique.org) (CC BY-SA 4.0) and Lefff (LGPL-LR): word frequency, gender and conjugations.
+- [Wiktionnaire](https://fr.wiktionary.org) via [kaikki.org](https://kaikki.org) / wiktextract (CC BY-SA 4.0): paronyms, synonyms, word families, etymology.
+- [RL-fr](https://hdl.handle.net/11403/lexical-system-fr) (ATILF, CC BY 4.0) and [FLELex](https://cental.uclouvain.be/cefrlex/flelex/) (CENTAL, CC BY-NC-SA): alternatives and CEFR levels.
 
-```
-VCita/
-  profile.json.gz              牌组、设置
-  notes/2026-09.json.gz        笔记，按创建月份
-  cards/2026-09.json.gz        卡片调度状态，按所属笔记的创建月份
-  logs/2026-10/02.json.gz      复习日志，按学习日
-```
+## 📄 License
 
-复习日志按天分文件，所以每次同步只会改当天这一个日志文件。
-
-- **压缩**：体积约为原来的 1/10。"本地改了没有、远端改了没有"按解压后的 JSON 文本的 SHA 判断（不同浏览器压缩出的字节可能不同）。每个文件单独上传（`POST /git/blobs`），再一次提交，单个请求都很小
-- **旧版迁移**：读取时 `.json` 和 `.json.gz` 都认。第一次用新版同步时，把旧的 `.json` 换成 `.json.gz`（同一个提交里删掉旧文件）。还没升级的设备又推了 `.json` 时，两份都拉下来合并，再留 `.gz`、删 `.json`。还没升级的设备看不到 `.gz`，所以**每台设备都要先刷新到新版再同步**
-- **本站转发**：先直连 api.github.com（第一次最多等 8 秒），连不上就改走 `/api/gh`（`functions/api/gh.js` / `api/gh.js`，随站点发布），并记住 1 天。转发只放行同步用到的几个接口（ref / commits / trees / blobs / contents），令牌在请求头里原样转给 GitHub，函数不记录、不保存。建议令牌用细粒度令牌、只授权数据仓库、只开 Contents 读写、设过期时间
-
-**合并规则**：
-
-| 数据 | 规则 |
-|---|---|
-| 牌组、设置、笔记、卡片 | 按 `updatedAt` 较新者胜出；删除以墓碑（`deleted: true`）传播 |
-| 复习日志 | 只增不改，按 id 取并集；撤销时打墓碑，不会被别的设备带回来 |
-
-两台设备离线复习同一张卡：卡片状态以后复习的为准，两条日志都保留。
-
-## 目录结构
-
-```
-src/
-  schema/      数据结构（zod）与版本迁移
-  db/          IndexedDB（Dexie）、写操作、查询 hooks
-  srs/         调度（FSRS-6 / SM-2）、出题队列、负荷预测、易混检测、表达群建议（纯函数）
-  sync/        GitHub 同步（与 TimeEncre 同源：API 封装、文件序列化、同步引擎、界面）
-  io/          备份导入导出、批量导入、LWW 合并
-  lib/         时间、id、翻译与发音、逐词对照；gender/ 法语词典（词频、阴阳性）和词尾规则；
-               wikt/ Wiktionnaire 离线索引（近音、同音、同义、词族、词源）；headword.ts 取词条的第一个实词
-  ui/          通用组件、快捷键、偏好
-  features/    各页面（review / library / add / stats / decks / settings）
-functions/     CF Pages Function：发音代理、GitHub 同步转发
-api/           Vercel Edge Function：发音代理、GitHub 同步转发
-scripts/       build-fr-dict.mjs：从 Lexique / Lefff 生成词典数据；build-fr-wikt.mjs：从 kaikki.org 的 Wiktionnaire 提取生成离线索引
-tests/         单元测试（调度验收、队列规则、牌组合并、同步，含内存版 GitHub 模拟）
-```
-
-## 上线后的收尾清单
-
-0. **把误提交的 Vite 缓存移出仓库**：`.vite/` 已加进 `.gitignore`，再执行一次 `git rm -r --cached .vite` 并提交
-
-确认新版数据完整、两台设备同步正常之后：
-
-1. **停掉旧服务**：`pm2 delete <id>`，然后 `pm2 save`。同名进程有多个时按 id 删
-2. **删掉 Caddy 里的 `/vocab-forge` 反向代理配置**，重载 Caddy
-3. **旧数据存档**：把服务器上的 `data/` 打包留一份，确认不再需要后再删
-4. **公开代码仓库之前，先检查 git 历史里有没有词库数据**：
-   ```bash
-   git log --all --oneline -- data data.json
-   ```
-   有输出说明数据进过历史，即使现在删了，公开后所有人都能翻到。处理方法二选一，都不用先填令牌：
-   - 用 `git filter-repo --path data --path data.json --invert-paths` 改写历史，然后强推；
-   - 或者新建一个仓库，只放代码，旧仓库保持私有或删除。
-
-   `.gitignore` 里已经排除了 `data/`。
-
-## 卡型
-
-| 卡型 | 正面 | 背面 | 需要的字段 |
-|---|---|---|---|
-| 认读 | 例句（`{{…}}` 加粗），旧卡显示单词 | 中文 · 英语 / 词族 · 出处 / 补充 | 例句或单词 |
-| 产出 | 法语题面（高亮一个更简单的说法，换成目标表达）；旧卡是中文意图 | 法语答案（高亮目标表达）· 中文注释 · 补充 | 法语题面（或中文意图）、法语答案 |
-| 挖空 | 例句（轮换），标出的部分换成横线；横线处显示这句的挖空提示（如 `[飞越]`），没写提示时正面另显示中文意思 | 完整例句 · 中文 | 至少一句标出表达的例句 |
-| 辨析 | 例句挖掉考查部分，下面列出易混组里的几个词，选用哪个 | 答案句 · 组里每个词的意思和辨析说明 | 在易混组里、带 `{{…}}` 的例句 |
-
-### 辨析卡（易混组）
-
-相似的记忆互相干扰是遗忘的主要原因之一（干扰理论）；把容易混的词放在一起比，比分开记更有效。
-
-- 词库 → **可能易混**：自动找出意思相近（中文意思里有同一个不常见的词，如都有"染上色彩"）或拼写只差一个字母（amende / amande、ressembler / rassembler）的两两一对，排在一起；同词族（constater / constatation）不算
-- 勾选两到五条 → **设为易混组**：每条笔记生成一张辨析卡（没有带 `{{…}}` 例句的跳过）。勾选的笔记已经在别的组里时，整组并进来
-- 编辑笔记里写**辨析说明**（这个词和组里其他词的区别），辨析卡背面显示；"移出易混组"删掉这张辨析卡（复习记录保留），组里只剩一条时整组解散
-- 同一个易混组的辨析卡当天只出一张；评分：选对、说得出为什么 → 良好；选对但靠猜 → 困难；选错 → 忘了
-- 词库 → **易混组**：已经设好的组，同组排在一起
-
-### 考查部分 = 词条
-
-一条笔记只考它的词条。例句里 `{{…}}` 标的就是词条在这句话里的样子：认读卡高亮它，挖空卡挖掉它，提示（词条的意思）也是针对它的。
-
-- **主例句标整个表达**：`Il faut que tu {{te rendes compte de}} cette vérité`，不只标 de；分开的表达标多处：`{{dénoncé}} son voisin {{à la police}}`
-- **只想练小词**（介词、代词）就放进挖空例句或备用例句：`Je vais {{te}} renseigner`（renseigner qqn）、`j'ai dû {{y}} renoncer`（renoncer à qqch）——这些仍是词条的一部分
-- **别的易错点不能当考查部分**：笔记的补充里记着"你写过 des certains métiers"，不等于可以出一句 `{{Certains}} métiers…`。这种写进补充，或者单独做一条笔记
-- 编辑笔记里违反时会提示（不拦保存）；词库 → **题面有误** 能筛出来
-
-### 表达群
-
-同一个功能的几种说法（说「很多」：`nombre de` / `l'écrasante majorité de` / `un déluge de`；惊呆了：`figé` / `stupéfait` / `médusé`）放进同一个**表达群**，复习其中一条时顺带回想其他几条，养成「这个意思法语有几种说法」的习惯。
-
-- 笔记的 `cluster` 字段就是群名（可选字段，旧的同步文件不受影响）。编辑笔记里填「表达群」（下拉里有已有的群名），或词库里勾选几条 → **设表达群**（留空 = 移出）
-- 复习时背面「替代说法」区最上面（作答前不显示）只写「表达群「…」还有 N 种你学过的说法」，**不给意思、不给首字母**，纯回忆；这几条在替代说法列表里也不露出来——从功能直接想出说法，正是写作时要的那种回忆，比产出卡（有简单说法当题面）还难
-- 点「看答案」就算做了这次回想，列出学过的成员（最多 6 条），每行先是淡红虚线「没想起 → 明天再练」（还没生效）。**只点想起来的**，一下：
-  - **点了（绿）**：立即给产出卡（没有在复习中的产出卡就用认读卡）记一次隐性「困难」，只往后推、不提前，今天已复习过就不动；旁边显示变化（"产出卡 5天后 → 10天后"）。再点一下撤回。按困难而不是良好：这是自评、不是正式出卡，保守一点
-  - **没点（红）**：翻到下一张卡时才生效——同一张卡提前到明天到期（明天前本来就到期的不动），**不写复习记录**，旧记录也不改：FSRS 只看到明天那次正常复习，按真实结果评分。笔记上记下日期（`recallMisses`，最近 10 次），行尾会显示"之前没想起 N 次"
-  - 不点「看答案」什么都不记
-- 这张卡上已经出现的说法不算（产出卡题面用同群的 informer 当换说法时，不再让你回想 informer）
-- 还没开始学的成员不算进 N、不考，直接作为平替列在替代说法里（法语 + 中文）
-- 词库 → **表达群**：同群排在一起；**群里没想起**：点过"没想起来"的，最近的排前面
-
-### 阴阳性
-
-- 名词加下划线：阳性蓝、阴性红。设置 → 卡片与添加 → **阴阳性下划线** 选显示方式：
-  - **只标考查部分**（默认）：只有 `{{…}}` 考查部分里的名词画线，句子其余部分不画，注意力留在要学的词上
-  - **所有名词**：卡面和词库例句里的名词都画线（线更细更淡）
-  - **悬停时显示**：鼠标移到名词上才出现
-  - **关闭**：不画线
-  - 四种都能悬停（手机上点一下）看迷你条（划词气泡开着时不弹，阴阳性在气泡表头）；以前关掉过旧的"名词按阴阳性着色"开关的，默认是关闭
-- 鼠标悬停名词或形容词（手机上点一下）弹出迷你条：`un / une` + 词；另一个性的形式（acteur ↔ actrice、beau ↔ belle）；按词尾的记忆规则，带**可靠度**（Lexique 里常用名词有多少符合）和**最常见的例外**，这个词本身是例外时标 ⚠；同形异义词（le tour / la tour）给两个意思，前面有冠词时突出这里用的那个；gens、amour、délice 这类特殊词单独说明
-- 也是动词变位的名词（approche、marche、demande、reste）同样能看：词典第 7 列记 `v`，只用于阴阳性，原形、词频、划词照旧按动词算；前面是主语 / 宾语代词、ne、c'est 或助动词时（il approche、j'ai été）按动词处理，不标
-- 规则表在 `src/lib/gender/rules.ts`（词尾、例词、记忆提示、同形异义词），可靠度和例外由 `scripts/build-fr-dict.mjs` 从词典数据算出写进 `stats.gen.ts`。例：-tion 100%、-ment 100%、-age 98%（例外 image、plage、cage）、-ure 95%、-té 79%（例外 côté、été）、-eur 只有 64%（la peur / le moteur 两性都多，要单独记）
-- 词典数据：Lexique 3.83（词频、词性、大部分名词的性）+ Lefff 3.4（补 Lexique 没标性别的名词，如 main、maison、voiture），生成 `src/lib/gender/fr-dict.txt`（约 2.6 MB，压缩后约 0.5 MB），第一次用到时才下载，文件名带哈希，浏览器长期缓存
-  - 重新生成：`node scripts/build-fr-dict.mjs <Lexique383.txt> <lefff-3.4.mlex>`（原始文件不进仓库；Lexique383.txt 在 PyPI 的 pylexique 包里，Lefff 在 FrenchLefffLemmatizer 仓库里）
-  - 许可：Lexique 3 是 CC BY-SA 4.0（New, Pallier, Brysbaert & Ferrand），Lefff 是 LGPL-LR（Sagot）。`fr-dict.txt` 是它们的衍生数据，沿用这两个许可
-
-- **新建**（"添加"页）和**修改**（复习页按 `E`，或词库里点 ✎）用同一张表单，代码在 `src/features/noteform/`：
-  - **表达**：考什么只写这一次（`prendre qqn dans le sens du poil`）。最快的用法是写表达、回车，生成一张认读卡，意思在后台翻译
-  - **例句表**：例句直接写普通句子，程序按表达自动标出考查部分（`src/lib/markTarget.ts`：法语用词典 + 变位表还原词形，代动词的 `me suis`、被隔开的 `se rend … compte de` 都认得），标错了点词改；改了表达，没手动点过的句子自动重标。第一句是主句，用 ↑ 调顺序
-  - 没写"换说法"的句子给认读、挖空、辨析用（每次复习轮换）；写了**换说法**的句子是一道**产出题**：正面把标出的部分换成换说法（不能用答案里的词），产出题的答案句不进认读轮换。表达分成几段、换说法替换不了时点"整句手写题面"
-  - 每句例句下面可以写这句的**挖空提示**（横线处显示的意思，相当于 Anki 的 `{{c1::survoler::飞越}}`）；没写时正面显示中文意思，只挖小词时不给提示。存进数据库时第一句的提示是 `clozeHint`，其他句写成 `{{答案::提示}}`
-  - **卡片**区：认读 / 挖空 / 产出的开关，每种写着用了哪几句、还缺什么；在易混组里的笔记多一张辨析卡（跟着组走）；下面分页预览每种卡的正反面，"下一句"看轮换到的其他句子
-  - **用法**（可选）：这张卡考的结构 + 意思，同义的其他结构也写上，所有卡的背面都显示（`用法 · s'occuper de + 名词 / + inf.：负责、照料（⚠ 不用 à）`）。介词、语式是表达的一部分时，例句里的标记连介词一起标（`je {{m'occupe des}} billets`），产出题的换说法也不要白送同一个介词
-  - **背面补充**（词源、词族、补充、出处）和**归类**（层级、来源、主题、牌组、日期）默认收起
-  - 存储格式没变：表单只是换了编辑方式，保存时写回 `sentence`、`altSentences`、`promptFr` / `answerFr` / `altIntents` 等字段。老笔记单独的"挖空例句"打开编辑后并进例句表（它的提示跟着那句走），一模一样的备用产出题合并成一道
-  - 设置 → 界面 → **挖空卡横线处显示首字母和字母数**（默认关）：`[飞越] s _ _ _ _ _ _ _`，适合中文提示对应好几个近义词时
-- 去掉某种卡会删除它（复习日志保留），再勾回来会恢复原来那张，进度不丢
-- 产出卡复习时可以先在输入框里写出答案，揭示后**逐词对照**（不自动判对错）：一样的绿色，你写的删除线、答案波浪下划线，只差重音、阴阳性写错（le / la、un / une、grand / grande）单独标出；只写了要换的部分就只和高亮部分比，写了整句就和整句比。首字母提示（H）由答案句自动生成：句子其余部分照常显示，只有要产出的部分给首字母（`L'enfance t… toute notre vie.`），笔记里的"提示"只用于没有法语题面的老卡。用上了就点"用上了 +1"
-- 旋转和题面切换只作用于认读卡
-
-
-### Wiktionnaire 离线数据
-
-Wiktionnaire 里的近音词（paronymes）、同音词（homophones）、同义词（synonymes）、词族（dérivés / apparentés）和词源原文，做成两份随站点发布的索引。只读、只给候选：不新增卡型和页面，不改存储格式，写进去的都是已有字段。
-
-- **可能易混**（词库筛选）多两种理由，排在最前面：库里两条笔记互为近音词 → `近音：éminent / imminent`；互为同音词 → `同音：ver / verre`。拼写差得远的（conjecture / conjoncture）、很短的词（cou / coup / coût）以前都找不出来。照旧选中后「设为易混组」才生成辨析卡
-- **表达群**（词库筛选）上方列出「可以并成一群」：库里两条笔记互为同义词、又不在同一个群里。点一下就加入：一边已经在群里，另一边并进去；都不在就新起一个群，名字取中文意思的第一个词（说「惊呆的」），之后可以用「设表达群」改名或移出。两边各有各的群时不建议
-- **词族线索**（笔记表单 → 背面补充）下方列出词族候选，库里已有的排前面（实线），其次按词频。点一个填进词族线索（库里有的带上它的中文意思，条目之间用 `；` 分开），再点一次去掉
-- **词源**（笔记表单 → 背面补充）下方小字显示 Wiktionnaire 的词源原文（法语），只作参考、**不自动填**：`etymology` 字段是你写的中文讲解
-- 多词表达按第一个实词查（`prendre qqn dans le sens du poil` → prendre、`s'occuper de` → occuper）。非法语牌组、索引没下载到时，四处都和没有这份数据时一样
-- 数据文件在 `src/lib/wikt/`，都是第一次用到时才下载（首屏不下载），文件名带哈希，浏览器长期缓存：
-  - `fr-links.txt`：`原形 \t 近音 \t 同音 \t 同义 \t 词族`，各列用 `,` 分隔（目标 ≤ 1.5 MB）。点到「可能易混」「表达群」筛选，或展开笔记表单的「背面补充」时下载
-  - `fr-etym.txt`：`原形 \t 词源原文`，取第一条、截到 300 字符（目标 ≤ 3 MB）。只有展开笔记表单的「背面补充」时下载
-  - 只收 `fr-dict.txt` 里词频大于 0 的原形；链接词只留词典里有的，按词频从高到低，每类最多 8 个；关系补成双向（Wiktionnaire 常常只有一边写了）；超过目标大小时从词频最低的原形开始丢
-- 重新生成（原始文件不进仓库；流式读取，不解压到磁盘。传网址时边下载边处理，700 MB 的压缩包也不落盘）：
-
-  ```
-  node scripts/build-fr-wikt.mjs https://kaikki.org/dictionary/downloads/fr/fr-extract.jsonl.gz
-  ```
-
-  也可以先下载再传路径：`node scripts/build-fr-wikt.mjs fr-extract.jsonl.gz`。跑完会打印两个文件的大小、词频前 5000 / 20000 的原形里各列非空的比例，以及几组验收词对（éminent / imminent、ver / verre / vert / vers、seau / sceau / sot / saut…）找没找到
-- 来源和许可：[kaikki.org](https://kaikki.org/dictionary/rawdata.html) 的法语维基词典提取（`fr-extract.jsonl.gz`，由 [wiktextract](https://github.com/tatuylonen/wiktextract) 生成，大约每周更新）。内容来自 Wiktionnaire（fr.wiktionary.org），CC BY-SA 4.0；`fr-links.txt`、`fr-etym.txt` 是它的衍生数据，沿用这个许可
-
-### 替代说法
-
-背面「替代说法 | 出处 · 补充」这一行的左格：相对谜底的下位（更朴素、更泛、更弱，B1 以内）/ 平替 / 近义 / 上位（更精确、更正式或更强），每类最多三条，标 CEFR 级别和「在库」。全部静态合并，不调用任何服务：
-
-| 来源 | 类型 |
-|---|---|
-| 笔记的 `alts`（做卡时写） | 写什么是什么 |
-| 产出题面高亮里的换说法 | `promptKind`（没写按平替） |
-| `extra` 里的「近义 / 同义 / 也说 / 朴素版」 | 近义 / 平替 / 平替 / 下位 |
-| 同表达群的其他笔记 | 平替 |
-| RL-fr 按义项分开的同义关系 | Syn⊂（意思更宽）= 下位，Syn = 平替，Syn∩ = 近义，Syn⊃（更窄、更强）= 上位 |
-
-- RL-fr 的词条有几个义项时，用卡片的例句（含备用句、补充、用法）和每个义项例句里的关键词比对，最高分明显领先才用；判不出来不列。只按整个词条查（去冠词、qqn / qqch、代词 se），不拿短语里的单个词去查
-- 级别：说法里每个实词都查得到时取最难的那个（查原形，变形先还原），有查不到的不标；下位超过 B1 标黄
-- ✗ 记进笔记的 `altNo`，以后不再显示；＋ 放进摘句篮
-- 数据文件在 `src/lib/alts/`，第一次显示替代说法时才下载：
-  - `rl-alts.txt`：`义项 \t 编号 \t 例句关键词 \t 下位 \t 平替 \t 近义 \t 上位`，同一列用 `|` 分隔（约 1.8 MB，gzip 后约 0.8 MB）
-  - `flelex.txt`：`原形 \t 级别`，级别 = 在 FLELex 某一级教材语料里出现 ≥ 2 次的最低级别。各级语料大小差很多，不能用固定频率阈值（每百万 ≥ 3 次会把 copier 算成 C1，≥ 1 次会让只在 A1 课文里出现过一次的 alcoolisme 成了 A1），所以按每列最常见的非零值（≈ 一篇课文里出现 1 次）换算成次数（约 80 KB）
-- 重新生成（原始文件不进仓库）：下载 [RL-fr](https://hdl.handle.net/11403/lexical-system-fr) 解压，和 [FLELex-TT](https://cental.uclouvain.be/cefrlex/flelex/download/) 的 CSV，然后
-
-  ```
-  node scripts/build-alts-data.mjs <ls-fr-V3.2 目录> <FleLex_TT.csv>
-  ```
-- 来源和许可：Réseau Lexical du Français（ATILF，CNRS / Université de Lorraine），CC BY 4.0；FLELex（CENTAL，UCLouvain / Aix-Marseille Université），CC BY-NC-SA。两个文件是它们的衍生数据，沿用各自的许可
-
-## 分拣（迁移后整理旧卡）
-
-词库顶部的筛选，配合"全选"和批量操作：
-
-| 筛选 | 含义 | 建议操作 |
-|---|---|---|
-| 已稳定 | 间隔超过 30 天且遗忘不超过 1 次 | 保留 |
-| 待改造 | 遗忘达到阈值、已自动暂停 | 补例句、加线索，然后"恢复" |
-| 待补句子 | 迁移来的旧卡，还没有例句 | 编辑补例句，补完按句子出题 |
-| 核心 / 待补产出 | 核心词 / 还没有产出卡的核心词 | 编辑补中文意图和答案，勾上"产出" |
-| 全部 + 手动勾选 | 一眼就懂的英法同源词 | 批量"暂停" |
-| 近 7 天忘过 | 最近 7 个学习日里评过"忘了" | 展开看是哪种卡忘的；改句子、加线索、填挖空提示 |
-| 难记 | FSRS：有卡的难度 ≥ 7；SM-2：倍率低于 2（常答困难 / 忘了） | 在变成顽固卡之前先改造 |
-| 题面有误 | 例句标的不是词条（`{{Certains}} métiers…` 却是 un métier très féminisé 的笔记），或主例句没把整个表达标进去（se rendre compte de 只标了 de）；产出题的高亮没包住词条，或高亮直接给出了答案 | 改例句的标注 / 题面和答案的高亮范围；别的易错点写进补充或单独做一条 |
-| 可能易混 / 易混组 | 见上面"辨析卡" | 设为易混组，写辨析说明 |
-| 表达群 / 群里没想起 | 见上面"表达群" | 设表达群；没想起的那条多看几遍、补例句 |
-| 疑似重复 | 同牌组里单词（按 , ; / 拆开的每一项）、考查部分或整句相同，或例句词汇重合 ≥ 75%；同组排在一起，标"重复组 N" | 删除或暂停多余的一条（`se poursuivre` 和 `poursuivre` 不算重复） |
-
-**排序**（筛选栏最右）：最新添加 / 遗忘最多 / 最难记 / 最早到期 / 最近复习 / 最常用（词频），按这条笔记里最差的那张卡算。
-
-**展开**（每行的 ▾）：分别显示认读、产出、挖空每张卡的状态、复习次数、忘了几次和最近 20 次评分（红 = 忘了、黄 = 困难、绿 = 良好、蓝 = 容易），下面是最近 50 次复习记录（时间、卡型、评分、间隔变化、倍率变化）。
-
-**自定义学习**（"学这 N 条"）：用当前筛选结果开一轮，有勾选时只用勾选的笔记。可以选卡型、最多几张、是否打乱。
-- 本来就到期的卡照常调度、记入复习；没到期的卡和新卡**只练习**，不改变复习安排
-- 忘了 → 隔 3 张再出；困难 → 本轮最后；良好 / 容易 → 本轮完成；可以撤销
-- 同一条笔记的卡至少隔 3 张再出（不会刚看完产出卡的答案就考挖空）；只剩兄弟卡时才连着出
-- 复习页顶部显示进度，点"结束"回到正常复习；刷新页面不丢，关掉标签页就结束
-- 用法举例：写作前筛主题 TRAVAIL 只练产出卡；筛"近 7 天忘过"再过一遍
-
-批量操作：旋转、设主题、移到牌组、改日期、暂停 / 恢复、设为核心 / 中频、设为挖矿 / 词表、重置为新卡、删除。
-
-## 统计
-
-| 指标 | 算法 | 参考 |
-|---|---|---|
-| 保持率 | 过去 14 天，复习状态卡评分 ≥ 2 的比例；成熟卡（作答前间隔 ≥ 21 天）和年轻卡分开 | 85%–90%。高于 95% 提示可以多加新卡，低于 80% 提示减少新卡、处理顽固卡 |
-| 顽固卡 | 待改造的数量；最近 7 天又忘过的顽固卡 | 不应持续增加 |
-| 今日 | 待复习、已复习、新卡已学 / 上限 | — |
-| 未来 30 天到期 | 按天的柱状图（逾期算今天） | 用来判断新卡是否加太多 |
-| 产出使用 | "用上了"的累计次数、最近两周新增 | — |
-| 按卡型 | 过去 30 天每种卡的保持率、复习卡次数、作答用时中位数和最慢的 10%（超过 3 分钟的不算） | 哪一类明显偏低就先改那一类 |
-| 按主题 | 过去 30 天每个主题的保持率（复习 ≥ 15 次的主题），最低的在前 | — |
-
-## 批量导入
-
-添加 → 批量导入。每行一条笔记，字段用 `|` 分隔，后四项可省略，`#` 开头是注释：
-
-```
-Après le déménagement, les enfants ont perdu tous leurs {{repères}}. | 熟悉的参照 | bearings | InnerFrench 12 | SOCIÉTÉ
-Il faut {{tenir compte de}} l'avis des habitants. | 考虑到 | take into account | | societe
-```
-
-- `{{…}}` 里的内容作为单词；主题可写多个，大小写和重音写不全也能识别，认不出来的按名称猜
-- 同一牌组里句子完全相同的行自动跳过；有问题的行列出行号，不会导入
-- 导入后都是中频、只有认读卡，需要产出卡的在词库里编辑
-## 路线图（评估，暂未排期）
-
-离一款成熟的应用还差什么。重要 = 对学会、长期用下去的影响；缺乏 = 现在离成熟有多远。
-
-| 方面 | 重要 | 缺乏 | 差距 |
-|---|---|---|---|
-| 数据安全 | ★★★★★ | ★★★ | 本机 + GitHub 同步、导入按 `updatedAt` 新者胜；没有每天自动快照、按时间点恢复，同步冲突静默覆盖 |
-| 卡片质量规则固化 | ★★★★★ | ★★★★ | 题面唯一性、内容缺口等规则靠定期全量检查；应在编辑器里实时检查，不过关不入库 |
-| 移动端与离线 | ★★★★★ | ★★★★ | 没有 PWA（装到桌面、离线打开）；背面分区多时手机上很长 |
-| 背面信息分层 | ★★★★ | ★★★★ | 分区、表达群、关联、注意越来越多；应先只给答案和最关键的一条，其余展开看 |
-| 学习效果反馈 | ★★★★ | ★★★ | 看不出「会用了吗」：产出卡正确率趋势、表达群调用率、写作批改里的重犯对照 |
-| App 内加卡 | ★★★★ | ★★ | 主要靠外部生成导入包；手动加卡步骤多，应自动补词源、词族、概念候选 |
-| 性能 | ★★★ | ★★★ | 主包约 780 KB（词典、Wiktionnaire 数据都在里面），复习页单文件约 650 行；应按需加载、拆分 |
-| 测试 | ★★★ | ★ | 300+ 单元测试；缺界面截图测试，排版问题只能靠人发现 |
-| 新手引导与帮助 | ★★ | ★★★ | 规则改得快，帮助页常落后；给别人用时会变成第一位 |
-| 多语言、无障碍、账号体系 | ★ | ★★★★★ | 自用不需要 |
-
-建议顺序：自动备份 → 质量规则进编辑器 → PWA 与手机布局 → 背面分层。
+<!-- TODO: no LICENSE file in the repo yet; pick a code license (TimeEncre uses MIT) and add it. -->
+The code has no license file yet. The bundled dictionary data keeps the upstream licenses listed in [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md).

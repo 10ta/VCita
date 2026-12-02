@@ -6,6 +6,7 @@ import { createDeck, deleteDeck, mergeDeck, renameDeck, setDeckLangs } from '../
 import { LANGS, langLabel } from '../../ui/langs';
 import { setPrefs, usePrefs } from '../../ui/prefs';
 import { Modal } from '../../ui/Modal';
+import { withSnapshot } from '../../db/snapshots';
 import { toast } from '../../ui/toast';
 import { DEFAULTS, ResetDefaults, SectionHead, SetRow, save } from './fields';
 
@@ -100,7 +101,7 @@ export function DeckSection() {
       {merging && (
         <Modal title="合并牌组" onClose={() => setMerging(null)} footer={<>
           <button type="button" className="btn" onClick={() => setMerging(null)}>取消</button>
-          <button type="button" className="btn is-primary" onClick={() => void mergeDeck(merging.from, merging.to).then((n) => {
+          <button type="button" className="btn is-primary" onClick={() => void withSnapshot('合并牌组', () => mergeDeck(merging.from, merging.to)).then((n) => {
             if (prefs.deckId === merging.from) setPrefs({ deckId: merging.to });
             setMerging(null); toast(`已合并 ${n} 条笔记`);
           }, (e: Error) => toast(e.message, true))}>合并</button>
@@ -115,7 +116,7 @@ export function DeckSection() {
       {deleting && (
         <Modal title="删除牌组" onClose={() => setDeleting(null)} footer={<>
           <button type="button" className="btn" onClick={() => setDeleting(null)}>取消</button>
-          <button type="button" className="btn is-danger" onClick={() => void deleteDeck(deleting).then(() => { setDeleting(null); toast('已删除'); })}>确认删除</button>
+          <button type="button" className="btn is-danger" onClick={() => void withSnapshot('删除牌组', () => deleteDeck(deleting)).then(() => { setDeleting(null); toast('已删除'); })}>确认删除</button>
         </>}>
           <p>确定删除"{decks.find((d) => d.id === deleting)?.name}"及其中 {stat(deleting).notes} 条笔记吗？</p>
         </Modal>

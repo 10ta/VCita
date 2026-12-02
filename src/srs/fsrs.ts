@@ -134,5 +134,31 @@ export function memoryMap(
   return out;
 }
 
+/** memoryMap 的缓存版：卡片和它的日志都没变的卡直接用上次的结果（词库页改一条笔记、作答一次只重放变了的卡） */
+export interface MemoryCache { sig: string; byCard: Map<string, { key: string; mem: Memory | null }> }
+export const newMemoryCache = (): MemoryCache => ({ sig: '', byCard: new Map() });
+export function memoryMapCached(
+  cache: MemoryCache, w: readonly number[], cards: readonly Card[], logs: readonly ReviewLog[], dayStartHour: number,
+): Map<string, Memory> {
+  const sig = `${w.join(',')}|${dayStartHour}`;
+  if (cache.sig !== sig) { cache.sig = sig; cache.byCard.clear(); }
+  const by = new Map<string, ReviewLog[]>();
+  for (const l of logs) if (!l.deleted) (by.get(l.cardId) ?? by.set(l.cardId, []).get(l.cardId)!).push(l);
+  const out = new Map<string, Memory>();
+  const seen = new Set<string>();
+  for (const c of cards) {
+    const ls = by.get(c.id) ?? [];
+    let last = '';
+    for (const l of ls) if (l.updatedAt > last) last = l.updatedAt;
+    const key = `${c.updatedAt}|${ls.length}|${last}`;
+    let hit = cache.byCard.get(c.id);
+    if (!hit || hit.key !== key) { hit = { key, mem: replayMemory(w, ls, c, dayStartHour) }; cache.byCard.set(c.id, hit); }
+    seen.add(c.id);
+    if (hit.mem) out.set(c.id, hit.mem);
+  }
+  for (const id of cache.byCard.keys()) if (!seen.has(id)) cache.byCard.delete(id);
+  return out;
+}
+
 /** 现在记住的概率 */
 export const currentR = (w: readonly number[], mem: Memory, today: string) => retrievability(w, Math.max(0, daysBetween(mem.day, today)), mem.s);

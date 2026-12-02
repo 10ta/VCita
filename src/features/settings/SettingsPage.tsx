@@ -9,6 +9,8 @@ import { bundleText, canGzip, gzip } from '../../io/pack';
 import { dayStartMs, deviceTimeZone, fileStamp, fromIso, localClockOf, studyDay } from '../../lib/time';
 import { SyncSection } from '../../sync/SyncSection';
 import { markExported } from '../../sync/local';
+import { withSnapshot } from '../../db/snapshots';
+import { SnapshotList } from './SnapshotList';
 import { toast } from '../../ui/toast';
 import { THEMES, noteOrigin } from '../../schema';
 import type { Settings } from '../../schema';
@@ -100,7 +102,7 @@ async function importText(text: string): Promise<boolean> {
   let raw: unknown;
   try { raw = JSON.parse(text.trim()); } catch { toast('剪贴板里没有备份 JSON', true); return false; }
   try {
-    toast(importedMsg(await importBundle(raw)));
+    toast(importedMsg(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
     return true;
   } catch { toast('剪贴板里的内容不是 VCita 备份', true); return false; }
 }
@@ -146,7 +148,8 @@ async function exportBackup(gz: boolean) {
 
 async function importFile(file: File) {
   try {
-    toast(importedMsg(await importBundle(await readJsonFile(file))));
+    const raw = await readJsonFile(file);
+    toast(importedMsg(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
   } catch (err) { toast((err as Error).message, true); }
 }
 
@@ -178,6 +181,7 @@ function DataSection() {
         {canGzip() && <button type="button" className="btn" title="压缩包，体积约为 JSON 的八分之一；导入时直接选这个文件" onClick={() => void exportBackup(true)}>导出备份（.json.gz）</button>}
         <button type="button" className="btn" title="不压缩，可以用文本编辑器打开" onClick={() => void exportBackup(false)}>导出 JSON</button>
       </SetRow>
+      <SnapshotList />
       <input ref={bundleRef} type="file" accept=".json,.gz,application/json,application/gzip" hidden onChange={(e) => {
         const file = e.target.files?.[0]; e.target.value = '';
         if (file) void importFile(file);
@@ -386,7 +390,7 @@ function Backlog({ s }: { s: Settings }) {
   const run = async () => {
     if (!(d >= 1)) return toast('天数至少 1', true);
     if (!window.confirm(`把 ${n} 张积压的复习卡分散到今天起 ${d} 天内（每天约 ${Math.ceil(n / d)} 张）？间隔和倍率不变。`)) return;
-    toast(`已分散 ${await spreadBacklog(d)} 张`);
+    toast(`已分散 ${await withSnapshot('分散积压', () => spreadBacklog(d))} 张`);
   };
   return (
     <SetRow label={<>分散积压 · 积压的复习卡 <b className="accent">{n}</b> 张</>}
@@ -428,7 +432,7 @@ function DangerSection() {
       <h2>危险操作</h2>
       <SetRow label="清空本地数据" hint={'删除这台设备上的所有笔记、卡片、日志和设置；GitHub 同步设置和仓库里的数据保留。输入"清空"确认'}>
         <input value={clearText} onChange={(e) => setClearText(e.target.value)} placeholder="清空" aria-label="输入清空确认" style={{ width: '6rem' }} />
-        <button type="button" className="btn is-danger" disabled={clearText !== '清空'} onClick={() => void clearAllLocalData().then(() => { setClearText(''); toast('本地数据已清空'); })}>清空</button>
+        <button type="button" className="btn is-danger" disabled={clearText !== '清空'} onClick={() => void withSnapshot('清空本地数据', () => clearAllLocalData()).then(() => { setClearText(''); toast('本地数据已清空'); })}>清空</button>
       </SetRow>
     </section>
   );
