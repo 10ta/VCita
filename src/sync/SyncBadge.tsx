@@ -11,8 +11,8 @@ export function SyncBadge() {
   if (cfg === undefined) return null;
   if (!cfg) {
     return (
-      <a className="sync-badge is-off" href="#/settings">
-        未连接同步
+      <a className="sync-badge is-off" href="#/settings?s=sync" title="词库只保存在这个浏览器里。点这里连接 GitHub 同步或导出备份">
+        仅存本机
       </a>
     );
   }

@@ -17,6 +17,7 @@ import { FramesPage } from './features/frames/FramesPage';
 import { StatsPage } from './features/stats/StatsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { Onboarding } from './features/Onboarding';
+import { LocalHint } from './features/LocalHint';
 import { Help } from './features/Help';
 import { FrProvider } from './features/FrText';
 
@@ -109,6 +110,7 @@ export function App() {
       <ErrorBoundary area="自动同步"><AutoSync /></ErrorBoundary>
       <FrProvider>
       <main>
+        {route === 'review' && <ErrorBoundary area="提醒"><LocalHint /></ErrorBoundary>}
         <ErrorBoundary key={route} area="页面">
           {route === 'settings' ? <SettingsPage /> : !deckId ? <NoDeck />
             : route === 'review' ? <ReviewPage deckId={deckId} />

@@ -8,6 +8,7 @@ import { downloadBlob, readJsonFile } from '../../io/download';
 import { bundleText, canGzip, gzip } from '../../io/pack';
 import { dayStartMs, deviceTimeZone, fileStamp, fromIso, localClockOf, studyDay } from '../../lib/time';
 import { SyncSection } from '../../sync/SyncSection';
+import { markExported } from '../../sync/local';
 import { toast } from '../../ui/toast';
 import { THEMES, noteOrigin } from '../../schema';
 import type { Settings } from '../../schema';
@@ -139,6 +140,7 @@ async function exportBackup(gz: boolean) {
   const name = `vcita-${fileStamp(Date.now())}.json`;
   const blob = gz ? await gzip(text) : new Blob([text], { type: 'application/json' });
   downloadBlob(blob, gz ? `${name}.gz` : name);
+  markExported();
   toast(`已导出 ${fmtSize(blob.size)}`);
 }
 
