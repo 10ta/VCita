@@ -77,63 +77,147 @@ function remember(key: string, blob: Blob) {
   if (mem.size > MEM_MAX) mem.delete(mem.keys().next().value!);
 }
 
-// 同时最多 NET_MAX 个网络请求：预加载一次排好几张卡，并发太多容易被 Google 限流（429），反而全都要现下载。
-// 要马上播的插队到最前面
+// ---- 下载排队 ----
+// 同时最多 NET_MAX 个网络请求：并发太多容易被 Google 限流（429），反而全都要现下载。
+// 按优先级出队（数字小的先，同级先来先走）：要马上播的 URGENT 最先；预加载按 planSpeech 给的名单顺序
+// （下一张的法语最先、中英文释义最后）。换卡后不在新名单里的旧预加载降到 STALE，和后台预热 WARM 一起
+// 同时只占 LOW_MAX 个名额，不挡要紧的——以前排队是先来先走，答得快时旧预测压在前面，真正的下一张排在最后
 const NET_MAX = 3;
+const URGENT = -1;
+const STALE = 5000;
+const WARM = 10000;
+const LOW_MAX = 1;
 let inFlight = 0;
-const waiting: Array<{ run: () => void; urgent: boolean; key: string }> = [];
-function slot(urgent: boolean, key: string): Promise<() => void> {
+let lowInFlight = 0;
+let seq = 0;
+/** 正在下载或排队的每一句现在的优先级：排队时还能被提前（轮到播放）或降级（换卡） */
+const prio = new Map<string, number>();
+const waiting: Array<{ run: () => void; seq: number; key: string }> = [];
+// 限流（429 / 5xx）时整体暂停一会儿再下，间隔逐次加倍（2 秒起，最多 30 秒），成功一次就恢复；要马上播的不等
+let pauseUntil = 0;
+let backoff = 0;
+let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+const priOf = (key: string) => prio.get(key) ?? WARM;
+
+function pump() {
+  const now = Date.now();
+  while (inFlight < NET_MAX && waiting.length) {
+    let bi = -1;
+    for (let i = 0; i < waiting.length; i++) {
+      const p = priOf(waiting[i].key);
+      if (p >= STALE && lowInFlight >= LOW_MAX) continue;
+      if (p !== URGENT && now < pauseUntil) continue;
+      const b = bi < 0 ? 0 : priOf(waiting[bi].key);
+      if (bi < 0 || p < b || (p === b && waiting[i].seq < waiting[bi].seq)) bi = i;
+    }
+    if (bi < 0) break;
+    waiting.splice(bi, 1)[0].run();
+  }
+  if (waiting.length && now < pauseUntil && !pauseTimer) pauseTimer = setTimeout(() => { pauseTimer = undefined; pump(); }, pauseUntil - now);
+}
+function slot(key: string): Promise<() => void> {
   return new Promise((resolve) => {
-    const run = () => { inFlight++; resolve(() => { inFlight--; waiting.shift()?.run(); }); };
-    if (inFlight < NET_MAX) run();
-    else if (urgent) waiting.unshift({ run, urgent, key }); else waiting.push({ run, urgent, key });
+    const run = () => {
+      const low = priOf(key) >= STALE;
+      inFlight++;
+      if (low) lowInFlight++;
+      resolve(() => { inFlight--; if (low) lowInFlight--; pump(); });
+    };
+    waiting.push({ run, seq: seq++, key });
+    pump();
   });
 }
 
 /** 经同站代理下载音频（内存 / 本机有就直接返回）。代理不可用（本地开发、没部署函数）返回 null，以后不再试 */
-function fetchAudio(text: string, lang: string, urgent = true): Promise<Blob | null> {
+function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | null> {
   const key = audioKey(text, lang);
   const m = mem.get(key);
   if (m) { remember(key, m); return Promise.resolve(m); }
   const hit = fetching.get(key);
   if (hit) {
-    // 预加载还在排队时轮到播放：把它提到队首
-    if (urgent) { const i = waiting.findIndex((w) => w.key === key); if (i > 0) { const [w] = waiting.splice(i, 1); w.urgent = true; waiting.unshift(w); } }
+    // 还在排队时轮到播放 / 进了新名单：提前
+    const p = prio.get(key);
+    if (p === undefined || pri < p) { prio.set(key, pri); pump(); }
     return hit;
   }
+  prio.set(key, pri);
   const p = (async () => {
     const c = await cachedAudio(key);
     if (c) { remember(key, c); return c; }
     if (proxyOk === false) return null;
-    const done = await slot(urgent, key);
+    const done = await slot(key);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
     try {
       const r = await fetch(sources[0](text, lang), { signal: ctrl.signal });
       const type = r.headers.get('content-type') ?? '';
       // 只有「代理不存在」才永久停用：404，或返回了网页（本地开发时是 index.html）。
-      // Google 偶尔限流（429 / 5xx）只是这一次失败，下次照样走代理——以前一次限流就整场停用代理，之后经常没声音
-      if (!r.ok || !type.startsWith('audio')) { if (r.status === 404 || (r.ok && !type.startsWith('audio'))) proxyOk = false; return null; }
+      // Google 偶尔限流（429 / 5xx）只是这一次失败，暂停一会儿再下，之后照样走代理
+      if (!r.ok || !type.startsWith('audio')) {
+        if (r.status === 404 || (r.ok && !type.startsWith('audio'))) proxyOk = false;
+        else if (r.status === 429 || r.status >= 500) { backoff = Math.min(30_000, backoff ? backoff * 2 : 2000); pauseUntil = Date.now() + backoff; }
+        return null;
+      }
       const blob = await r.blob();
       proxyOk = true;
-      if (blob.size > 0) { remember(key, blob); void storeAudio(key, blob); }
+      backoff = 0;
+      // 后台预热的只存本机、不占内存里的位置（几百条会把正在用的挤出去）
+      if (blob.size > 0) { if (priOf(key) < WARM) remember(key, blob); void storeAudio(key, blob); }
       return blob.size > 0 ? blob : null;
     } catch { return null; } finally { clearTimeout(timer); done(); }
   })();
   fetching.set(key, p);
-  void p.finally(() => fetching.delete(key));
+  void p.finally(() => { fetching.delete(key); prio.delete(key); });
   return p;
 }
 
-/** 提前下载一句的发音（这张卡的各面、接下来可能出的卡），播放时直接用内存 / 本机的。
+/** 名单的版本：换卡时加一，之前排的重试就不再占名单里的位置 */
+let planGen = 0;
+
+/** 提前下载一句的发音，播放时直接用内存 / 本机的。pri 越小越先下。
  *  这一次没下成（限流、超时）隔 2 秒再试一次，免得轮到它时还要现下载 */
-export function preloadSpeech(text: string, lang: string) {
+export function preloadSpeech(text: string, lang: string, pri = 0) {
   const t = text?.trim();
   if (!t || proxyOk === false) return;
+  const gen = planGen;
   for (const part of splitForTts(t)) {
-    void fetchAudio(part, lang, false).then((b) => {
-      if (!b && proxyOk !== false) setTimeout(() => void fetchAudio(part, lang, false), 2000);
+    void fetchAudio(part, lang, pri).then((b) => {
+      if (!b && proxyOk !== false) setTimeout(() => void fetchAudio(part, lang, pri < STALE && gen !== planGen ? STALE : pri), 2000);
     });
+  }
+}
+
+/** 换卡 / 翻面时的预加载名单，按要用到的先后排好。不在新名单里、还在排队的旧预加载不取消，只挪到最后 */
+export function planSpeech(items: Array<{ text: string; lang: string }>) {
+  if (proxyOk === false) return;
+  planGen++;
+  for (const [k, p] of prio) if (p >= 0 && p < STALE) prio.set(k, STALE);
+  items.forEach((it, i) => preloadSpeech(it.text, it.lang, i));
+  pump();
+}
+
+/** 后台预热处理过的句子（这次打开页面内不再查） */
+const warmed = new Set<string>();
+/** 后台预热：把今天可能出的卡的发音逐个下到本机，排在所有预加载之后、同时只占一个下载位。
+ *  先一次查出本机已有的，有的不读出来（不占内存）；没下成的下次调用再试 */
+export async function warmSpeech(items: Array<{ text: string; lang: string }>) {
+  if (proxyOk === false) return;
+  const todo = new Map<string, [string, string]>();
+  for (const it of items) {
+    const t = it.text?.trim();
+    if (!t) continue;
+    for (const part of splitForTts(t)) {
+      const k = audioKey(part, it.lang);
+      if (!warmed.has(k) && !mem.has(k) && !fetching.has(k)) todo.set(k, [part, it.lang]);
+    }
+  }
+  if (!todo.size) return;
+  let have = new Set<string>();
+  try { have = new Set(await db.audio.where(':id').anyOf([...todo.keys()]).primaryKeys()); } catch { /* 读不了就都下 */ }
+  for (const [k, [part, lang]] of todo) {
+    warmed.add(k);
+    if (have.has(k) || mem.has(k) || fetching.has(k)) continue;
+    void fetchAudio(part, lang, WARM).then((b) => { if (!b) warmed.delete(k); });
   }
 }
 

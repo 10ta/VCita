@@ -76,4 +76,43 @@ describe('发音缓存', () => {
     await vi.waitFor(async () => expect(await db.audio.count()).toBe(8), { timeout: 4000 });
     expect(peak).toBeLessThanOrEqual(3);
   });
+
+  it('换卡后的新名单排在旧预加载前面：旧的不取消，挪到最后', async () => {
+    const order: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      order.push(decodeURIComponent(String(url).split('q=')[1].split('&')[0]));
+      await new Promise((r) => setTimeout(r, 80));
+      return new Response(new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }), { headers: { 'content-type': 'audio/mpeg' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { planSpeech } = await import('../src/lib/speech');
+    const { db } = await import('../src/db/db');
+    planSpeech(Array.from({ length: 6 }, (_, i) => ({ text: `Ancienne ${i}.`, lang: 'fr' })));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    planSpeech([{ text: 'Nouvelle carte.', lang: 'fr' }]);
+    await vi.waitFor(async () => expect(await db.audio.count()).toBe(7), { timeout: 4000 });
+    expect(order[3]).toBe('Nouvelle carte.');
+    expect(order.slice(4).sort()).toEqual(['Ancienne 3.', 'Ancienne 4.', 'Ancienne 5.']);
+  });
+
+  it('后台预热：本机已有的跳过，同时只占一个下载位', async () => {
+    let live = 0, peak = 0;
+    const fetchMock = vi.fn(async () => {
+      live++; peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 20));
+      live--;
+      return new Response(new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }), { headers: { 'content-type': 'audio/mpeg' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { warmSpeech } = await import('../src/lib/speech');
+    const { db } = await import('../src/db/db');
+    await db.audio.put({ key: 'fr|Déjà là.', blob: new Blob([new Uint8Array([9])]), at: 1 });
+    await warmSpeech(['Déjà là.', 'Un.', 'Deux.', 'Trois.'].map((text) => ({ text, lang: 'fr' })));
+    await vi.waitFor(async () => expect(await db.audio.count()).toBe(4), { timeout: 4000 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(peak).toBe(1);
+    // 再来一次：都处理过了，不再请求
+    await warmSpeech([{ text: 'Un.', lang: 'fr' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 });

@@ -3,11 +3,12 @@ import { useCardMemory, useCards, useDeckSettings, useNotes, useTodayLogs } from
 import { answerCard, bumpUsed, setSuspended, undoAnswer, type AnswerResult } from '../../db/actions';
 import { newInfoText } from '../../srs/queue';
 import { upcomingCards } from '../../srs/upcoming';
+import type { Card } from '../../schema';
 import { useDeckQueue } from './useDeckQueue';
 import { fmtNextIn, isDue, paramsFor, preview, type Rating } from '../../srs/scheduler';
 import { fmtDays, fmtLocalMoment, fmtMinutes, nextDayStartMs } from '../../lib/time';
 import { answerCustom, endCustom, nextQueue, pickCustom, restoreCustom, useCustom, type CustomSession } from '../../srs/custom';
-import { preloadSpeech, speak, stopSpeech } from '../../lib/speech';
+import { planSpeech, speak, stopSpeech, warmSpeech } from '../../lib/speech';
 import { clozeTargets } from '../../schema/validate';
 import { prefetchLookup } from '../Lookup';
 import { usePrefs, setPrefs } from '../../ui/prefs';
@@ -148,10 +149,23 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   // 2) 接下来可能出的卡，不管设置会不会自动读（手动点喇叭也不用等），见 upcomingCards：
   //    按"这张已答"重排队列预测的下两张 + 15 分钟内到期、随时可能插进来的学习 / 重学卡
   // 3) 这张卡和下一张的目标表达：现在就查好划词结果，翻面后悬停目标立即弹出
+  // 发音按名单先后排队（planSpeech）：先是这张、下一张、再下一张……的法语，中英文释义（只在手动点时读）排最后；
+  // 上一张留下、还没下完的旧预加载挪到最后，答得快时也不会挡在真正的下一张前面
   // 翻面时再跑一次：看正面的这段时间里又有学习卡快到期了。都只是预热缓存，已经有的不会重复下载
+  /** 一张卡在复习页上的样子（发音规则和出题时一致） */
+  const viewOf = (nc: Card) => {
+    const nn = noteMap.get(nc.noteId);
+    if (!nn || !s) return null;
+    const nListen = listenCards === 'all' || (listenCards === 'core' && nn.layer === 'core');
+    const nGroup = nn.contrastGroup ? (notes ?? []).filter((x) => x.contrastGroup === nn.contrastGroup && x.id !== nn.id) : [];
+    return cardView(nc.type, nn, s, labels, nc.reps, nListen, nGroup);
+  };
   useEffect(() => {
     if (!split || !card || !s || !note) return;
-    for (const t of speakables(split)) preloadSpeech(t.text, t.lang);
+    const fr: Array<{ text: string; lang: string }> = [];
+    const other: Array<{ text: string; lang: string }> = [];
+    const add = (v: ReturnType<typeof cardView>) => { for (const t of speakables(v)) (t.lang === s.sourceLang ? fr : other).push(t); };
+    add(split);
     const lookAhead = (v: ReturnType<typeof cardView>) => {
       const faces = [v.question, ...v.answers].filter((f) => f.raw && f.lang === s.sourceLang);
       const targets = new Map<string, string>();
@@ -159,19 +173,35 @@ export function ReviewPage({ deckId }: { deckId: string }) {
       for (const [t, ctx] of [...targets].slice(0, 4)) prefetchLookup(t, ctx, frDict, s.sourceLang, s.targetLang1);
     };
     lookAhead(split);
-    if (!cards) return;
-    const ups = upcomingCards({ card, cards, logs: logs ?? [], deckId, settings: s, skipped, learnAheadAll, notes: noteMap, freq, newPlan: q?.newPlan, customQueue: custom?.queue ?? null });
-    ups.forEach((nc, i) => {
-      const nn = noteMap.get(nc.noteId);
-      if (!nn) return;
-      const nListen = listenCards === 'all' || (listenCards === 'core' && nn.layer === 'core');
-      const nGroup = nn.contrastGroup ? (notes ?? []).filter((x) => x.contrastGroup === nn.contrastGroup && x.id !== nn.id) : [];
-      const ns = cardView(nc.type, nn, s, labels, nc.reps, nListen, nGroup);
-      for (const t of speakables(ns)) preloadSpeech(t.text, t.lang);
-      // 最可能的下一张，目标表达也提前查好
-      if (i === 0) lookAhead(ns);
-    });
+    if (cards) {
+      const ups = upcomingCards({ card, cards, logs: logs ?? [], deckId, settings: s, skipped, learnAheadAll, notes: noteMap, freq, newPlan: q?.newPlan, customQueue: custom?.queue ?? null });
+      ups.forEach((nc, i) => {
+        const ns = viewOf(nc);
+        if (!ns) return;
+        add(ns);
+        // 最可能的下一张，目标表达也提前查好
+        if (i === 0) lookAhead(ns);
+      });
+    }
+    planSpeech([...fr, ...other]);
   }, [currentId, split?.question.speakText, revealed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4) 今天能出的所有卡（自定义学习时是它的队列）：打开复习页两秒后，在后台把它们的法语发音逐个下到本机，
+  //    排在上面的预加载之后、同时只占一个下载位。本机已有的跳过，所以一般只有当天第一次打开时要下，之后网速慢也不用等
+  const warmIds = useMemo(() => (custom ? custom.queue.join(',') : q ? [...q.servable].sort().join(',') : ''), [q, custom]);
+  useEffect(() => {
+    if (!warmIds || !s) return;
+    const timer = setTimeout(() => {
+      const out: Array<{ text: string; lang: string }> = [];
+      for (const id of warmIds.split(',')) {
+        const c = cardById.get(id);
+        const v = c && !c.suspended && !c.deleted ? viewOf(c) : null;
+        if (v) for (const t of speakables(v)) if (t.lang === s.sourceLang) out.push(t);
+      }
+      void warmSpeech(out);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [warmIds, !!s, !!notes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!split || !card) return;
