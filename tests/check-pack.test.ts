@@ -7,13 +7,13 @@ import { db } from '../src/db/db';
 import { clearAllLocalData } from '../src/db/actions';
 import { importBundle } from '../src/io/bundle';
 import { parseBundle } from '../src/schema';
-import { loadJson, printReport, report } from './qualityReport';
+import { importExport, loadJson, printReport, report } from './qualityReport';
 
 const { VCITA_PACK, VCITA_EXPORT } = process.env;
 
 it.skipIf(!VCITA_PACK)('卡包检查', async () => {
   await clearAllLocalData();
-  if (VCITA_EXPORT) await importBundle(loadJson(VCITA_EXPORT));
+  if (VCITA_EXPORT) await importExport(VCITA_EXPORT);
   const pack = parseBundle(loadJson(VCITA_PACK!));
   await importBundle(pack);
   const ids = new Set(pack.notes.filter((n) => !n.deleted).map((n) => n.id));

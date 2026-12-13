@@ -3,6 +3,7 @@
 //    但卡片调度状态按"较新者胜出"只留下一边。这里按这张卡最新的那条复习记录把状态补回来。
 //  - clampFuture：别的设备时钟快了很多时，它写的修改时间会一直"最新"，以后谁都改不动。合并时把明显在未来的时间截到现在。
 import { db } from './db';
+import { whereIn } from './query';
 import type { Card, ReviewLog } from '../schema';
 import { bumpIso, fromIso, toIso } from '../lib/time';
 
@@ -30,7 +31,7 @@ export async function reconcileCards(cardIds?: Iterable<string>, now = Date.now(
     const live = cards.filter((c) => !c.deleted);
     if (!live.length) return 0;
     const logs = ids
-      ? await db.logs.where('cardId').anyOf(live.map((c) => c.id)).toArray()
+      ? await whereIn(db.logs, 'cardId', live.map((c) => c.id))
       : await db.logs.toArray();
     const byCard = new Map<string, ReviewLog[]>();
     for (const l of logs) if (!l.deleted) (byCard.get(l.cardId) ?? byCard.set(l.cardId, []).get(l.cardId)!).push(l);

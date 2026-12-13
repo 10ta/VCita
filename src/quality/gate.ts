@@ -3,6 +3,7 @@
 //  - block 级问题：标待修（成熟卡除外）
 //  - warn 级问题：只对还没复习过的新笔记标待修（strict = true 时；批量导入的行格式带不了词源等，不查 warn）
 import { db } from '../db/db';
+import { whereIn } from '../db/query';
 import type { Card, Note } from '../schema';
 import { bumpIso } from '../lib/time';
 import { isConcept } from '../lib/concepts';
@@ -35,7 +36,7 @@ export async function gateNotes(noteIds: string[], opts: { strict: boolean }): P
   const dicts = opts.strict ? await loadQualityCtx() : {};
   const all = (await db.notes.toArray()).filter((n) => !n.deleted);
   const byId = new Map(all.map((n) => [n.id, n]));
-  const cards = await db.cards.where('noteId').anyOf(ids).toArray();
+  const cards = await whereIn(db.cards, 'noteId', ids);
   const cardsOf = new Map<string, Card[]>();
   for (const c of cards) if (!c.deleted) (cardsOf.get(c.noteId) ?? cardsOf.set(c.noteId, []).get(c.noteId)!).push(c);
   const promptIdx = new Map<string, ReturnType<typeof buildPromptIndex>>();

@@ -160,6 +160,8 @@ Wiktionnaire 里的近音词（paronymes）、同音词（homophones）、同义
 - **成熟卡**（所有卡间隔 ≥ 21 天）导入时不因规则被标待修：已经背熟的卡不值得再花力气
 - **导入卡包前先查**：`VCITA_PACK=<卡包.json> npm run check-pack`（可以加 `VCITA_EXPORT=<词库导出>`，查辨析破绽和题面重复时要用到整个词库）。新笔记的 block 和 warn 都要是 0，修正包只要求 block 是 0
 - **全量体检**：`VCITA_EXPORT=<导出> npm run audit`，列出每条规则命中的笔记；不成熟的笔记里 block 和缺词源要是 0
+- **修 ⚑ 待修之前**：`VCITA_EXPORT=<导出> [VCITA_OUT=<清单.json>] npm run fixme`，一次列出每条待修：意见针对哪种卡、每张卡的状态，以及意见里提到的词、同词根、同表达群、同易混组、同概念的笔记，修的时候不用再去库里翻。改好的修正包照样用 `check-pack` 查
+- 以上几个命令的 `VCITA_EXPORT` 都可以直接写同步数据仓库里的数据目录（如 `MesDonnees/VCita`），不用先在 App 里导出
 
 ## 复习
 

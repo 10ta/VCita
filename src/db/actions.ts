@@ -1,5 +1,6 @@
 // 所有写操作。每次修改都更新 updatedAt（严格递增），删除一律打墓碑。
 import { db } from './db';
+import { whereIn } from './query';
 import { SettingsSchema, type Card, type Clip, type Deck, type Encounter, type Text, type Note, type ReviewLog, type Settings } from '../schema';
 import { addDaysToDay, bumpIso, dayStartMs, fromIso, nextDayStartMs, setTimeZone, studyDay, toIso } from '../lib/time';
 import { relativeOverdue } from '../srs/queue';
@@ -220,7 +221,7 @@ export async function updateNotes(ids: string[], fn: (n: Note) => Partial<Note>)
 async function tombstoneNotes(ids: string[]) {
   const notes = (await db.notes.bulkGet(ids)).filter((n): n is Note => !!n);
   await db.notes.bulkPut(notes.map((n) => ({ ...n, deleted: true, updatedAt: bumpIso(n.updatedAt) })));
-  const cards = await db.cards.where('noteId').anyOf(ids).toArray();
+  const cards = await whereIn(db.cards, 'noteId', ids);
   await db.cards.bulkPut(cards.map((c) => ({ ...c, deleted: true, updatedAt: bumpIso(c.updatedAt) })));
 }
 
@@ -256,7 +257,7 @@ export async function updateCards(ids: string[], fn: (c: Card) => Partial<Card>)
   });
 }
 
-export const cardsOfNotes = async (noteIds: string[]) => (await db.cards.where('noteId').anyOf(noteIds).toArray()).filter((c) => !c.deleted);
+export const cardsOfNotes = async (noteIds: string[]) => (await whereIn(db.cards, 'noteId', noteIds)).filter((c) => !c.deleted);
 
 /** 重置为新卡（复习日志保留） */
 export async function resetNotes(noteIds: string[]) {

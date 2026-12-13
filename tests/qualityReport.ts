@@ -1,7 +1,11 @@
 // 全量体检、卡包检查共用：在 Node 里加载规则表要的词典（直接读仓库里的数据文件），按规则汇总问题
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { db } from '../src/db/db';
+import { importBundle } from '../src/io/bundle';
+import { applyRemoteFile } from '../src/sync/files';
+import { reconcileCards } from '../src/db/safety';
 import type { Card, Note } from '../src/schema';
 import { isConcept } from '../src/lib/concepts';
 import { parseLevels } from '../src/lib/alts';
@@ -9,6 +13,22 @@ import { lemmaCandidates, parseDict, parseVerbs } from '../src/lib/gender/dict';
 import { buildPromptIndex, checkNote, RULES, type Issue, type QualityCtx, type RuleId } from '../src/quality/rules';
 
 export const loadJson = (p: string) => JSON.parse((p.endsWith('.gz') ? gunzipSync(readFileSync(p)) : readFileSync(p)).toString('utf8'));
+
+/** 把词库读进（测试用的）本地库：p 是导出文件（.json / .json.gz），或者同步数据仓库里的数据目录
+ *  （如 MesDonnees/VCita：profile.json.gz、notes/、cards/、logs/…）。目录按同步拉取的同一条路径读（applyRemoteFile，含旧格式迁移），
+ *  不用先在 App 里导出 */
+export async function importExport(p: string): Promise<void> {
+  if (!statSync(p).isDirectory()) { await importBundle(loadJson(p)); return; }
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const files = walk(p).filter((f) => /\.json(\.gz)?$/.test(f));
+  const touched: string[] = [];
+  for (const f of files) {
+    const rel = relative(p, f).replace(/\\/g, '/').replace(/\.gz$/, '');
+    const text = (f.endsWith('.gz') ? gunzipSync(readFileSync(f)) : readFileSync(f)).toString('utf8');
+    touched.push(...await applyRemoteFile(rel, text));
+  }
+  if (touched.length) await reconcileCards(touched);
+}
 
 let dicts: Pick<QualityCtx, 'level' | 'lemmas'> | null = null;
 export function nodeDicts(): Pick<QualityCtx, 'level' | 'lemmas'> {

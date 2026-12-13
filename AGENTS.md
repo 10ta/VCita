@@ -19,6 +19,9 @@
 | Build | `npm run build` (type check + `vite build`, output `dist/`) |
 | Check an import pack | `VCITA_PACK=<pack.json> [VCITA_EXPORT=<export>] npm run check-pack` |
 | Audit a full export | `VCITA_EXPORT=<export.json(.gz)> npm run audit` |
+| List ⚑ flagged notes to fix | `VCITA_EXPORT=<export> [VCITA_OUT=<report.json>] npm run fixme` (each note, the card the comment is about, card states, notes mentioned in the comment, same root / cluster / contrast group / concept) |
+
+`VCITA_EXPORT` is an export file or the sync data folder itself (e.g. `MesDonnees/VCita`, read through `applyRemoteFile` like a sync pull). To use the remote state without touching a checkout: `git -C <data repo> fetch && git -C <data repo> archive origin/main VCita | tar -x -C <tmp>`.
 | Benchmark | `VCITA_BENCH=1 [VCITA_NOTES=3000 VCITA_LOGS=60000] npm run bench` |
 | Deploy | `./update.sh` (tests + build, then push `master`; hosts build it) |
 
@@ -28,7 +31,7 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 
 - `src/schema/` — zod schemas (`v2.ts`), file migrations (`index.ts`), note validators (`validate.ts`).
 - `src/quality/` — `rules.ts` is the single card-quality rule set (levels block / warn / hint); `gate.ts` flags imported notes into ⚑ 待修. Any new card check goes here, not into a page.
-- `src/db/` — Dexie DB (`db.ts`, local index versions), all writes (`actions.ts`), shared live stores and hooks (`live.ts`, `hooks.ts`), snapshots (`snapshots.ts`), merge repair (`safety.ts`).
+- `src/db/` — Dexie DB (`db.ts`, local index versions), all writes (`actions.ts`), batch lookups by index (`query.ts` `whereIn`: use it instead of `anyOf` for lists that can reach hundreds of keys), shared live stores and hooks (`live.ts`, `hooks.ts`), snapshots (`snapshots.ts`), merge repair (`safety.ts`).
 - `src/srs/` — FSRS-6 / SM-2 (`fsrs.ts`, `scheduler.ts`), queue (`queue.ts`), forecast, relations. Pure functions.
 - `src/sync/` — GitHub REST (`github.ts`), deterministic files + cross-session SHA cache (`files.ts`), engine (`engine.ts`), UI.
 - `src/io/` — backup bundle import/export (`bundle.ts`, `pack.ts`), LWW merge (`merge.ts`), bulk lines.
