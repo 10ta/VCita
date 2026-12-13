@@ -134,6 +134,16 @@ function GenderBody({ info }: { info: GenderInfo }) {
       {info.gender === 'b' && !info.homograph && <div className="muted">le / la 都用：指人时按性别，或者两性都可以</div>}
       {info.other.length > 0 && <div>{info.gender === 'f' ? '阳性' : '阴性'}：<b className={`g-${info.gender === 'f' ? 'm' : 'f'}`}>{info.other.join(' / ')}</b> <span className="muted">（指人，性跟着所指的人）</span></div>}
       {info.special && <div className="gp-special">⚠ {info.special}</div>}
+      <GenderRule info={info} />
+    </>
+  );
+}
+
+/** 词尾规则（或没有规则时的大致倾向）：迷你条和划词气泡共用，气泡打开后规则信息不丢 */
+export function GenderRule({ info }: { info: GenderInfo }) {
+  if (info.pos === 'A') return null;
+  return (
+    <>
       {info.rule && (
         <div className={`gp-rule${info.rule.isException ? ' is-ex' : ''}`}>
           {info.rule.isException

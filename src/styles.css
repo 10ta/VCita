@@ -717,6 +717,7 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .lk-gchip.g-f { color: var(--g-f); border-color: color-mix(in srgb, var(--g-f) 40%, transparent); }
 .lk-gnote { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: rgba(255, 255, 255, .02); line-height: 1.5; }
 .lk-gnote .is-ex { color: var(--warn); }
+.lk-gnote .gp-rule:first-child { border-top: none; padding-top: 0; }
 /* 还在查的部分：固定高度的灰条，查到后原地换成内容，不把下面的内容顶来顶去 */
 .lk-skel { height: 12px; margin: 6px 0; border-radius: 4px; background: rgba(255, 255, 255, .06); animation: pulse 1s infinite; }
 .lk-skel.is-short { width: 60%; }

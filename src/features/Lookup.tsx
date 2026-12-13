@@ -10,7 +10,7 @@ import { usePrefs } from '../ui/prefs';
 import { isFrench } from '../ui/langs';
 import { addClip, recordEncounter, setKnown } from '../db/actions';
 import { canonicalLemma, genderInfo, lemmaCandidates, lemmaOf, loadVerbs, useFrVerbs, type FrDict, type FrVerbs, type GenderInfo } from '../lib/gender/dict';
-import { MASKED_SELECTOR } from './FrText';
+import { GenderRule, MASKED_SELECTOR } from './FrText';
 import { isFunctionWord, useReadingIndex } from '../lib/reading';
 import type { Encounter } from '../schema';
 import { externalLinks, lookupWiktionnaire, sentenceAround, translateCached, translateSenses, type DictResult } from '../lib/dictionary';
@@ -436,16 +436,14 @@ function GenderChip({ info }: { info: GenderInfo }) {
   return <span className={`lk-gchip${g ? ` g-${g}` : ''}`} title={tip}>{label}</span>;
 }
 
-/** 阴阳性只在值得看时多一行：同形异义、指人名词的另一个性、特殊说明、规则的例外 / 不可靠、只能按词尾猜 */
-function GenderNote({ info }: { info: GenderInfo }) {
+/** 表头下的阴阳性说明：同形异义、指人名词的另一个性、特殊说明，再加词尾规则（和悬停迷你条的一样：
+ *  气泡打开时迷你条会收起，规则、例外、提示都要在这里接着看得到） */
+export function GenderNote({ info }: { info: GenderInfo }) {
   const rows: React.ReactNode[] = [];
   if (info.homograph) rows.push(<span key="h"><b className="g-m">le</b> {info.homograph.m} · <b className="g-f">la</b> {info.homograph.f}</span>);
   if (info.other.length) rows.push(<span key="o">{info.gender === 'f' ? '阳性' : '阴性'}：<b className={`g-${info.gender === 'f' ? 'm' : 'f'}`}>{info.other.join(' / ')}</b>{info.pos === 'N' && <span className="muted">（指人，性跟着所指的人）</span>}</span>);
   if (info.special) rows.push(<span key="s">⚠ {info.special}</span>);
-  const r = info.rule;
-  if (r?.isException) rows.push(<span key="r" className="is-ex">⚠ 例外：-{r.suffix} 结尾通常是{G_ZH[r.gender]}（{r.pct}%）{r.exceptions.length > 0 && <span className="muted">，常见例外：{r.exceptions.slice(0, 4).join('、')}</span>}</span>);
-  else if (r && info.gender === '?') rows.push(<span key="r">按词尾推测：-{r.suffix} → {G_ZH[r.gender]}（{r.pct}%）</span>);
-  else if (r && r.pct < 75) rows.push(<span key="r" className="muted">-{r.suffix} 结尾两性都常见，要单独记</span>);
-  if (!rows.length) return null;
-  return <div className="lk-gnote small">{rows}</div>;
+  const rule = info.pos === 'N' && (info.rule || info.fallback);
+  if (!rows.length && !rule) return null;
+  return <div className="lk-gnote small">{rows}{rule && <GenderRule info={info} />}</div>;
 }
