@@ -15,6 +15,9 @@ import { toast } from '../../ui/toast';
 import { THEMES, noteOrigin } from '../../schema';
 import type { Settings } from '../../schema';
 import { DeckSection } from './DeckSection';
+import { VoicePicker } from '../VoicePicker';
+import { langLabel } from '../../ui/langs';
+import { langBase } from '../../../shared/edgeVoices.js';
 import { Modal } from '../../ui/Modal';
 import { DEFAULTS, Field, FuzzField, ResetDefaults, SectionHead, SetRow, WeightsField, save } from './fields';
 
@@ -419,7 +422,27 @@ function UiSection({ s }: { s: Settings }) {
       <h3 className="set-sub">添加与挖词</h3>
       <Field k="addShowMore" s={s} />
       <Field k="knownTop" s={s} />
+      <VoiceRows s={s} />
     </section>
+  );
+}
+
+/** 发音声音：设置里的三种语言和各牌组用到的语言，每种一行，列出这门语言的全部 Edge 声音 */
+function VoiceRows({ s }: { s: Settings }) {
+  const decks = useDecks();
+  const langs = new Map<string, string>();
+  for (const l of [s.sourceLang, s.targetLang1, s.targetLang2, ...(decks ?? []).flatMap((d) => [d.sourceLang, d.targetLang1, d.targetLang2])]) {
+    if (l && !langs.has(langBase(l))) langs.set(langBase(l), l);
+  }
+  return (
+    <>
+      <h3 className="set-sub">发音</h3>
+      {[...langs.values()].map((l) => (
+        <SetRow key={l} label={`${langLabel(l)}的声音`} hint="微软 Edge 神经语音；选了用不了时自动改用默认声音。只存在这台设备，复习页工具栏里也能换">
+          <VoicePicker lang={l} />
+        </SetRow>
+      ))}
+    </>
   );
 }
 

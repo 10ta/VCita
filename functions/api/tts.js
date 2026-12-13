@@ -13,11 +13,12 @@ async function open(url, headers) {
 
 export async function onRequestGet(context) {
   const { request } = context;
-  // 同一句同一种语言只问微软一次：Edge 的结果存进 CF 的边缘缓存（Google 兜底的不存）
+  // 同一句、同一种语言、同一个声音只问微软一次：结果存进 CF 的边缘缓存（键是整个网址，含 v）
   const cache = globalThis.caches?.default;
   const hit = cache && (await cache.match(request));
   if (hit) return hit;
   const res = await ttsResponse(request, open);
-  if (cache && res.ok && res.headers.get('X-TTS-Engine') === 'edge') context.waitUntil(cache.put(request, res.clone()));
+  // 只存能长期缓存的（Edge 用了所选声音；没有 Edge 声音的语言的 Google）：退下来的是 no-store
+  if (cache && res.ok && !/no-store/.test(res.headers.get('Cache-Control') || '')) context.waitUntil(cache.put(request, res.clone()));
   return res;
 }

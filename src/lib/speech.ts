@@ -1,7 +1,10 @@
 // 翻译直连 Google（不需要服务器），失败时退到 MyMemory。
 import { db } from '../db/db';
+import { getPrefs } from '../ui/prefs';
+import { GOOGLE, langBase, resolveVoice } from '../../shared/edgeVoices.js';
 // 发音：同源代理 ./api/tts（CF Pages / Vercel 部署时随站点一起发布，shared/edgeTts.js）用微软 Edge 神经语音读
-// （法语 Henri、中文晓晓、英文 Ava），Edge 不可用时代理自己退到 Google TTS；代理不可用时直连 Google → 浏览器自带语音。
+// （各语言的声音在设置 / 复习页里选，存在本机偏好 prefs.voices；默认法语 Henri、中文晓晓、英文 Ava），
+// 选的声音用不了时代理退到默认声音，Edge 不可用时再退到 Google TTS；代理不可用时直连 Google → 浏览器自带语音。
 // index.html 里设了 <meta name="referrer" content="no-referrer">，直连 Google TTS 不会因来源页面拒绝请求。
 const TIMEOUT = 8000;
 
@@ -42,12 +45,14 @@ async function translateMyMemory(text: string, sl: string, tl: string): Promise<
 
 // ---- 发音缓存 ----
 // 同站代理 ./api/tts 能用时，音频先下载成 Blob 存进本机（db.audio），再播放：重听、下次再出现、离线都是零等待。
-// 只存 Edge 读的（响应头 X-TTS-Engine: edge）；代理这次退到 Google 的只留在内存里，下次打开页面再试 Edge，不会一直停在 Google 的音质上。
+// 只存用所选声音读的（响应头 X-TTS-Voice）；代理这次退到默认声音或 Google 的只留在内存里，下次打开页面再试，不会一直停在退下来的音质上。
 // 直连 Google 是跨域的（拿不到音频数据），那条路照旧直接播放、不缓存。
 // 存最近用过的 AUDIO_MAX 条（一条约 10–30 KB，上限约 30–50 MB），超出时删最久没用的
 export const AUDIO_MAX = 2000;
-// 键带音源版本：换声音时改这个前缀（db.ts 的升级里也清一次旧的）
-const audioKey = (text: string, lang: string) => `edge1|${lang}|${text}`;
+/** 这门语言现在用的声音：Edge 声音名，或 'google' */
+export const voiceOf = (lang: string) => resolveVoice(lang, getPrefs().voices?.[langBase(lang)]);
+// 键带声音：换了声音就是另一条（db.ts v7 把以前的 edge1| 键改成了默认声音的名字）
+const audioKey = (text: string, lang: string, voice = voiceOf(lang)) => `${voice}|${lang}|${text}`;
 /** 代理是否可用：null = 还没试过 */
 let proxyOk: boolean | null = null;
 const fetching = new Map<string, Promise<Blob | null>>();
@@ -133,7 +138,8 @@ function slot(key: string): Promise<() => void> {
 
 /** 经同站代理下载音频（内存 / 本机有就直接返回）。代理不可用（本地开发、没部署函数）返回 null，以后不再试 */
 function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | null> {
-  const key = audioKey(text, lang);
+  const voice = voiceOf(lang);
+  const key = audioKey(text, lang, voice);
   const m = mem.get(key);
   if (m) { remember(key, m); return Promise.resolve(m); }
   const hit = fetching.get(key);
@@ -152,7 +158,7 @@ function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | nu
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
     try {
-      const r = await fetch(sources[0](text, lang), { signal: ctrl.signal });
+      const r = await fetch(proxyUrl(text, lang, voice), { signal: ctrl.signal });
       const type = r.headers.get('content-type') ?? '';
       // 只有「代理不存在」才永久停用：404，或返回了网页（本地开发时是 index.html）。
       // 上游偶尔限流（429 / 5xx）只是这一次失败，暂停一会儿再下，之后照样走代理
@@ -164,8 +170,10 @@ function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | nu
       const blob = await r.blob();
       proxyOk = true;
       backoff = 0;
-      const keep = r.headers.get('x-tts-engine') !== 'google';
-      // 后台预热的只存本机、不占内存里的位置（几百条会把正在用的挤出去）；Google 兜底的只留在内存里
+      // 实际读的声音：代理换了（选的那个这次用不了 → 默认声音 → Google）就不存本机，下次打开再试
+      const actual = r.headers.get('x-tts-voice') || (r.headers.get('x-tts-engine') === 'google' ? GOOGLE : voice);
+      const keep = actual === voice;
+      // 后台预热的只存本机、不占内存里的位置（几百条会把正在用的挤出去）；退下来的只留在内存里
       if (blob.size > 0) {
         if (priOf(key) < WARM || !keep) remember(key, blob);
         if (keep) void storeAudio(key, blob);
@@ -228,8 +236,9 @@ export async function warmSpeech(items: Array<{ text: string; lang: string }>) {
   }
 }
 
+const proxyUrl = (q: string, tl: string, v = voiceOf(tl)) => `./api/tts?q=${encodeURIComponent(q)}&tl=${encodeURIComponent(tl)}&v=${encodeURIComponent(v)}`;
 const sources = [
-  (q: string, tl: string) => `./api/tts?q=${encodeURIComponent(q)}&tl=${encodeURIComponent(tl)}`,
+  (q: string, tl: string) => proxyUrl(q, tl),
   (q: string, tl: string) => `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(q)}`,
 ];
 /** 第一个能用的来源，记住后不再逐个尝试 */

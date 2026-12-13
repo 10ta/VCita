@@ -17,6 +17,7 @@ import { toast } from '../../ui/toast';
 import { langLabel } from '../../ui/langs';
 import { syncIfAuto } from '../../sync/engine';
 import { CardStats, cardView, SpeakBtn } from '../CardFace';
+import { VoicePicker } from '../VoicePicker';
 import { BackZones, zoneHeadsOf } from '../BackZones';
 import { ClusterStrip, learnedMates, undoClusterLeave } from './ClusterStrip';
 import { Related, useFamilyEntries } from './Related';
@@ -328,6 +329,8 @@ export function ReviewPage({ deckId }: { deckId: string }) {
             听力卡：{LISTEN_LABEL[listenCards]}
           </button>
         </span>
+        {/* 学习语言的发音声音：改了立刻用新声音读这张卡 */}
+        <VoicePicker lang={s.sourceLang} compact sample={split ? speakables(split).find((t) => t.lang === s.sourceLang)?.text : undefined} />
       </div>
       {custom ? (
         <div className="custom-bar">

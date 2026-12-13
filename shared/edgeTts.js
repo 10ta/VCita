@@ -1,5 +1,7 @@
 // 微软 Edge「大声朗读」神经语音的协议（移植自 Python 包 edge-tts 7.4.2：constants.py、drm.py、protocol.py、communicate.py）。
 // 只给发音代理用：functions/api/tts.js（CF Pages）和 api/tts.js（Vercel）各自注入 WebSocket 连接，这里不碰网络。
+import { GOOGLE, defaultVoice, resolveVoice } from './edgeVoices.js';
+
 // 微软会不时改接口：先比对最新版 edge-tts 的常量和 drm.py，再改这里；tests/edge-tts.test.ts 里的令牌样例来自 Python 版。
 
 export const TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
@@ -20,11 +22,8 @@ export function wsHeaders() {
   };
 }
 
-/** 各语言用的声音；没有的语言返回 null（代理改走 Google） */
-const VOICES = { fr: 'fr-FR-HenriNeural', zh: 'zh-CN-XiaoxiaoNeural', en: 'en-US-AvaNeural' };
-export function voiceFor(tl) {
-  return VOICES[String(tl || '').toLowerCase().split(/[-_]/)[0]] ?? null;
-}
+/** 这门语言默认的 Edge 声音；Edge 没有这门语言时返回 null（代理改走 Google）。声音列表在 shared/edgeVoices.js */
+export const voiceFor = defaultVoice;
 
 // ---- Sec-MS-GEC 令牌（v2）----
 // 本质是 SHA-256(57 字节密钥 + 时间戳 + 令牌)，密钥以「处理到一半的状态」写死在常量里；再加一段 CS64 校验。
@@ -267,37 +266,45 @@ export function synthesize(socket, text, voice, timeoutMs = 8000) {
   });
 }
 
-// ---- 代理：/api/tts?q=&tl= ----
+// ---- 代理：/api/tts?q=&tl=&v= ----
 const MAX_LEN = 200;
 const google = (q, tl) => `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(q)}`;
 
 /**
- * 发音代理的整个处理：有 Edge 声音的语言先走 Edge，失败（微软拒绝、改了接口、超时）或没有对应声音时退到 Google。
- * open(url, headers) 由各平台提供，返回已连上的 WebSocket。响应头 X-TTS-Engine 说明实际用了哪个：
- * 客户端只把 edge 的存进本机，Google 兜底的下次再试 Edge
+ * 发音代理的整个处理。v 是选的声音（不给 = 这门语言的默认，'google' = 直接用 Google）：
+ * 先用选的声音，失败（微软临时没这个声音、拒绝、改了接口、超时）换默认声音，再不行、或 Edge 没有这门语言时退到 Google。
+ * open(url, headers) 由各平台提供，返回已连上的 WebSocket。响应头 X-TTS-Engine / X-TTS-Voice 说明实际用了哪个：
+ * 客户端只把用了所选声音的存进本机，退下来的下次再试
  */
 export async function ttsResponse(request, open) {
   const u = new URL(request.url);
   const q = (u.searchParams.get('q') || '').trim();
   const tl = u.searchParams.get('tl') || 'en';
   if (!q || q.length > MAX_LEN) return new Response('bad request', { status: 400 });
-  const voice = voiceFor(tl);
-  if (voice) {
+  const chosen = resolveVoice(tl, u.searchParams.get('v'));
+  const tries = chosen === GOOGLE ? [] : [...new Set([chosen, defaultVoice(tl)])].filter(Boolean);
+  for (const voice of tries) {
     try {
       const mp3 = await synthesize(await open(wsUrl(), wsHeaders()), q, voice);
       return new Response(mp3, {
-        headers: { 'Content-Type': 'audio/mpeg', 'X-TTS-Engine': 'edge', 'X-TTS-Voice': voice, 'Cache-Control': 'public, max-age=31536000, immutable' },
+        headers: {
+          'Content-Type': 'audio/mpeg', 'X-TTS-Engine': 'edge', 'X-TTS-Voice': voice,
+          // 退到默认声音的别让浏览器 / CDN 记住：下次还要试选的那个
+          'Cache-Control': voice === chosen ? 'public, max-age=31536000, immutable' : 'no-store',
+        },
       });
     } catch (e) {
-      console.warn(`edge-tts failed, falling back to Google: ${e?.message ?? e}`);
+      console.warn(`edge-tts ${voice} failed: ${e?.message ?? e}`);
     }
   }
+  const voice = tries.length ? tries[0] : null;
   const r = await fetch(google(q, tl), { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://translate.google.com/' } });
   return new Response(r.body, {
     status: r.status,
     headers: {
       'Content-Type': r.headers.get('content-type') || 'audio/mpeg',
       'X-TTS-Engine': 'google',
+      'X-TTS-Voice': GOOGLE,
       // Edge 只是这一次没成：别让浏览器 / CDN 把 Google 的音频记一天
       'Cache-Control': r.ok && !voice ? 'public, max-age=86400' : 'no-store',
     },

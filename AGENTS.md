@@ -34,6 +34,7 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 - `src/io/` — backup bundle import/export (`bundle.ts`, `pack.ts`), LWW merge (`merge.ts`), bulk lines.
 - `src/lib/` — time zone / study day (`time.ts`), speech + translation, dictionaries (`gender/`, `wikt/`, `alts/`), chunked parsing (`chunked.ts`), etymology condenser (`etymShort.ts`), concept suggestions (`conceptSuggest.ts`), concept table (`concepts.ts`).
 - `src/features/` — pages (`review/`, `library/`, `add/`, `frames/`, `stats/`, `settings/`), note form (`noteform/`), card faces and back zones. Only the review page is in the main bundle; the others are `lazy()` in `App.tsx`.
+- `shared/edgeVoices.js` — the full Edge voice list (generated from edge-tts `list_voices()` plus voices that work but are unlisted), default voice per language, `resolveVoice`; shared by the proxy and the voice picker (`src/features/VoicePicker.tsx`, settings + review toolbar; choice in `prefs.voices`, per device). Typed by `edgeVoices.d.ts`.
 - `shared/edgeTts.js` — Microsoft Edge read-aloud protocol (Sec-MS-GEC token ported from Python edge-tts, SSML, frame parsing) and the whole `/api/tts` handler; both hosts only inject their WebSocket. Plain JS, imported by the functions and `tests/edge-tts.test.ts`.
 - `tests/` — Vitest; `fakeGithub.ts` is an in-memory GitHub; `qualityReport.ts` loads dictionaries in Node for audits.
 
@@ -78,7 +79,7 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 
 ## Gotchas
 
-- When Edge audio stops (`X-TTS-Engine: google` on `/api/tts`), compare `shared/edgeTts.js` with the latest Python edge-tts (`constants.py`, `drm.py`) and regenerate the token samples in `tests/edge-tts.test.ts` from it. Changing voices: bump the `edge1|` prefix in `audioKey` (`src/lib/speech.ts`).
+- When Edge audio stops (`X-TTS-Engine: google` on `/api/tts`), compare `shared/edgeTts.js` with the latest Python edge-tts (`constants.py`, `drm.py`) and regenerate the token samples in `tests/edge-tts.test.ts` from it. Audio cache keys are `<voice>|<lang>|<text>` (`audioKey` in `src/lib/speech.ts`); `/api/tts` takes `v=<voice>` and falls back chosen → default voice → Google, reporting `X-TTS-Voice`. To refresh the voice list, regenerate `shared/edgeVoices.js` with the latest edge-tts and probe unlisted names by synthesizing.
 - CF Workers deliver binary WebSocket frames as `Blob`, Node as `ArrayBuffer`; `synthesize` handles both.
 - Tests needing IndexedDB must `import 'fake-indexeddb/auto'` first.
 - `localFiles` runs after every write (pending badge); it relies on the per-file signature (`id + updatedAt`) — a content change without a new `updatedAt` will not be pushed.

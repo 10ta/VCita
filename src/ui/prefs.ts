@@ -16,9 +16,11 @@ export interface Prefs {
   addOrigin: 'mined' | 'list' | 'error';
   /** 阅读页：按认识 / 学习中 / 生词给词标色 */
   readColors: boolean;
+  /** 各语言（主语言代码：fr、zh、en…）选的发音声音：Edge 声音名，或 'google'；没有 = 默认声音（shared/edgeVoices.js） */
+  voices: Record<string, string>;
 }
 const KEY = 'vf_prefs';
-const DEFAULTS: Prefs = { deckId: null, autoPlay: false, autoRead: true, listenCards: 'core', showT1: true, showT2: false, pageSize: 30, addOrigin: 'mined', readColors: true };
+const DEFAULTS: Prefs = { deckId: null, autoPlay: false, autoRead: true, listenCards: 'core', showT1: true, showT2: false, pageSize: 30, addOrigin: 'mined', readColors: true, voices: {} };
 
 let cache: Prefs = (() => {
   try {
@@ -43,5 +45,7 @@ export function setPrefs(patch: Partial<Prefs>) {
   try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* 隐私模式 */ }
   listeners.forEach((l) => l());
 }
+/** 非 React 代码（发音）读当前偏好 */
+export const getPrefs = () => cache;
 export const usePrefs = () =>
-  useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => cache);
+  useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => cache, () => cache);

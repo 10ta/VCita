@@ -1,4 +1,5 @@
 // 本地数据库（IndexedDB）。它是唯一的数据源；GitHub 数据仓库是它的同步副本。
+import { defaultVoice } from '../../shared/edgeVoices.js';
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Card, Clip, Deck, Encounter, Known, Note, ReviewLog, Text } from '../schema';
 
@@ -74,6 +75,18 @@ class VocabDb extends Dexie {
     this.version(5).stores({ snapshots: 'id, at, kind' });
     // v6：发音改用 Edge 神经语音，清掉旧的 Google 音频缓存（只在本机、不同步），之后会重新预热
     this.version(6).stores({}).upgrade((tx) => tx.table('audio').clear());
+    // v7：发音的声音可以选，缓存键带声音名。v6 之后存的 edge1|语言|文字 都是默认声音读的，改名留用，不用重新下载
+    this.version(7).stores({}).upgrade(async (tx) => {
+      const t = tx.table('audio');
+      const old = await t.where('key').startsWith('edge1|').toArray();
+      const moved = old.flatMap((r) => {
+        const [, lang, ...text] = r.key.split('|');
+        const voice = defaultVoice(lang);
+        return voice ? [{ ...r, key: `${voice}|${lang}|${text.join('|')}` }] : [];
+      });
+      await t.bulkPut(moved);
+      await t.bulkDelete(old.map((r) => r.key));
+    });
   }
 }
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error 纯 JS 模块（发音代理在 CF / Vercel 上直接用），没有类型声明
 import * as edge from '../shared/edgeTts.js';
+import * as voices from '../shared/edgeVoices.js';
 
 // 假的 WebSocket：记下发出的消息，send 完 ssml 后按 script 依次推送服务端的帧
 class FakeSocket {
@@ -47,12 +48,28 @@ describe('Edge 朗读协议', () => {
     expect(edge.secMsGec(1765613100)).not.toBe(same);
   });
 
-  it('按语言选声音：法语 Henri、中文晓晓、英文 Ava，其他没有', () => {
+  it('默认声音：法语 Henri、中文晓晓、英文 Ava，其他语言取本国地区的；Edge 没有的语言是 null', () => {
     expect(edge.voiceFor('fr')).toBe('fr-FR-HenriNeural');
     expect(edge.voiceFor('fr-CA')).toBe('fr-FR-HenriNeural');
     expect(edge.voiceFor('zh-CN')).toBe('zh-CN-XiaoxiaoNeural');
     expect(edge.voiceFor('en')).toBe('en-US-AvaNeural');
-    expect(edge.voiceFor('de')).toBeNull();
+    expect(edge.voiceFor('de')).toMatch(/^de-DE-/);
+    expect(edge.voiceFor('la')).toBeNull();
+  });
+
+  it('声音列表：一门语言的全部地区，含官方列表里没有、实测能用的', () => {
+    const fr = voices.voicesFor('fr').map((v: { name: string }) => v.name);
+    expect(fr).toEqual(expect.arrayContaining(['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-VivienneMultilingualNeural', 'fr-CA-SylvieNeural', 'fr-BE-GerardNeural', 'fr-CH-ArianeNeural']));
+    expect(fr.every((n: string) => n.startsWith('fr-'))).toBe(true);
+    expect(voices.voicesFor('zh-CN').some((v: { name: string }) => v.name.startsWith('zh-TW-'))).toBe(true);
+    // 选了别的语言的声音、乱写的：用默认；google 原样
+    expect(voices.resolveVoice('fr', 'fr-CA-SylvieNeural')).toBe('fr-CA-SylvieNeural');
+    expect(voices.resolveVoice('fr', 'zh-CN-XiaoxiaoNeural')).toBe('fr-FR-HenriNeural');
+    expect(voices.resolveVoice('fr', '<script>')).toBe('fr-FR-HenriNeural');
+    expect(voices.resolveVoice('fr', 'google')).toBe('google');
+    expect(voices.resolveVoice('la', undefined)).toBe('google');
+    expect(voices.voiceLabel('fr-FR-VivienneMultilingualNeural')).toBe('Vivienne（多语）');
+    expect(voices.voiceLabel('zh-CN-liaoning-XiaobeiNeural')).toBe('Xiaobei');
   });
 
   it('SSML：转义 XML 特殊字符，去掉服务不接受的控制字符', () => {
@@ -107,10 +124,41 @@ describe('Edge 朗读协议', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('translate.google.com/translate_tts');
 
     // 没有 Edge 声音的语言直接走 Google，可以缓存
-    const r3 = await edge.ttsResponse(new Request('https://x/api/tts?q=Hallo&tl=de'), ok);
+    const r3 = await edge.ttsResponse(new Request('https://x/api/tts?q=Salve&tl=la'), ok);
     expect(r3.headers.get('X-TTS-Engine')).toBe('google');
     expect(r3.headers.get('Cache-Control')).toContain('max-age=86400');
 
     expect((await edge.ttsResponse(new Request('https://x/api/tts?q=' + 'a'.repeat(201)), ok)).status).toBe(400);
+  });
+
+  it('代理：用选的声音；它用不了退到默认声音（不让缓存）；v=google 直接用 Google', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const used: string[] = [];
+    const open = (failing: string | null) => () => {
+      const ws = new FakeSocket([frame(audioHead, [1]), turnEnd]);
+      const send = ws.send.bind(ws);
+      ws.send = (m: string) => {
+        const v = /<voice name='([^']+)'>/.exec(m)?.[1];
+        if (v) { used.push(v); if (v === failing) { queueMicrotask(() => ws.emit('close')); ws.sent.push(m); return; } }
+        send(m);
+      };
+      return Promise.resolve(ws);
+    };
+    const r1 = await edge.ttsResponse(new Request('https://x/api/tts?q=Salut&tl=fr&v=fr-CA-SylvieNeural'), open(null));
+    expect(r1.headers.get('X-TTS-Voice')).toBe('fr-CA-SylvieNeural');
+    expect(r1.headers.get('Cache-Control')).toContain('immutable');
+
+    used.length = 0;
+    const r2 = await edge.ttsResponse(new Request('https://x/api/tts?q=Salut&tl=fr&v=fr-CA-SylvieNeural'), open('fr-CA-SylvieNeural'));
+    expect(used).toEqual(['fr-CA-SylvieNeural', 'fr-FR-HenriNeural']);
+    expect(r2.headers.get('X-TTS-Voice')).toBe('fr-FR-HenriNeural');
+    expect(r2.headers.get('Cache-Control')).toBe('no-store');
+
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array([1]), { headers: { 'content-type': 'audio/mpeg' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    used.length = 0;
+    const r3 = await edge.ttsResponse(new Request('https://x/api/tts?q=Salut&tl=fr&v=google'), open(null));
+    expect(used).toEqual([]);
+    expect(r3.headers.get('X-TTS-Voice')).toBe('google');
   });
 });
