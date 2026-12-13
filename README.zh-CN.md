@@ -99,7 +99,7 @@ npm run dev
 
 - 没连仓库时是**本机模式**：功能全部可用，但数据只在这个浏览器里。App 会申请持久存储，并提醒你同步或导出。
 - 令牌只要这一个仓库的 **Contents: Read and write**。细粒度令牌不能限定到目录，所以它能读整个仓库。吊销：GitHub → Settings → Developer settings → Fine-grained tokens。
-- 会访问的网络：`api.github.com`，直连不通时走本站的 `/api/gh` 转发（同步）；Google 翻译和 MyMemory（意思）；经 `/api/tts` 的 Google TTS（发音）；`fr.wiktionary.org`（查词）。转发只转发请求，不存任何东西。
+- 会访问的网络：`api.github.com`，直连不通时走本站的 `/api/gh` 转发（同步）；Google 翻译和 MyMemory（意思）；经 `/api/tts` 的微软 Edge 神经语音，失败时用 Google TTS（发音）；`fr.wiktionary.org`（查词）。转发只转发请求，不存任何东西。
 
 > [!WARNING]
 > 浏览器数据按网址隔离：`*.pages.dev` 和 `*.vercel.app` 是两份数据。换了网址，用 从 GitHub 数据仓库恢复。
@@ -117,11 +117,11 @@ Vite 静态构建，不需要环境变量。推送到 `master` 后两个平台�
 ### Vercel
 
 - Framework Preset 选 Vite，构建命令 `npm run build`，输出目录 `dist`。
-- `api/tts.js`、`api/gh.js` 自动发布为 Edge Function。
+- `api/tts.js`（Node 函数）、`api/gh.js`（Edge Function）自动发布。
 
 ### 验证
 
-打开站点应该看到第一次打开的选择页。`https://<站点>/api/tts?q=bonjour&tl=fr` 应该返回一段 mp3。空白页说明没走构建。
+打开站点应该看到第一次打开的选择页。`https://<站点>/api/tts?q=bonjour&tl=fr` 应该返回一段 mp3，响应头 `X-TTS-Engine: edge`（是 `google` 说明微软拒绝了这个平台，正在用兜底）。空白页说明没走构建。
 
 → 一步步的设置和完整检查表：[docs/DEPLOY.md](docs/DEPLOY.md)
 
@@ -174,7 +174,8 @@ flowchart LR
 │   ├── features/    # pages: review, library, add, frames, stats, settings; note form
 │   └── ui/          # shared components, hotkeys, preferences
 ├── functions/api/   # Cloudflare Pages Functions: TTS proxy, GitHub relay
-├── api/             # Vercel Edge Functions: same two endpoints
+├── api/             # Vercel Functions: same two endpoints
+├── shared/          # Edge read-aloud protocol, shared by both TTS proxies
 ├── scripts/         # build the offline dictionary files from upstream data
 ├── tests/           # Vitest, incl. in-memory GitHub, audit, pack check, benchmark
 └── docs/            # guide, algorithms, data & sync, deployment, data sources

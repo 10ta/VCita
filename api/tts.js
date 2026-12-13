@@ -1,16 +1,17 @@
-// Vercel Edge Function：/api/tts?q=&tl= → Google TTS（与 functions/api/tts.js 相同）
-export const config = { runtime: 'edge' };
+// Vercel Function（Node 运行时）：/api/tts?q=&tl= → 微软 Edge 神经语音，失败时退到 Google TTS（与 functions/api/tts.js 相同）。
+// 用 Node 运行时而不是 Edge 运行时：要连外部 WebSocket 并带 Edge 的 Origin，Node 22 自带的 WebSocket 能设请求头
+import { ttsResponse } from '../shared/edgeTts.js';
 
-export default async function handler(request) {
-  const u = new URL(request.url);
-  const q = u.searchParams.get('q');
-  const tl = u.searchParams.get('tl') || 'en';
-  if (!q || q.length > 200) return new Response('bad request', { status: 400 });
-  const r = await fetch(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(q)}`, {
-    headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://translate.google.com/' },
+function open(url, headers) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url.replace(/^https:/, 'wss:'), { headers });
+    ws.binaryType = 'arraybuffer';
+    const timer = setTimeout(() => { try { ws.close(); } catch { /* 忽略 */ } reject(new Error('edge-tts: connect timeout')); }, 8000);
+    ws.addEventListener('open', () => { clearTimeout(timer); resolve(ws); }, { once: true });
+    ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('edge-tts: connect failed')); }, { once: true });
   });
-  return new Response(r.body, {
-    status: r.status,
-    headers: { 'Content-Type': r.headers.get('content-type') || 'audio/mpeg', 'Cache-Control': r.ok ? 'public, max-age=86400' : 'no-store' },
-  });
+}
+
+export function GET(request) {
+  return ttsResponse(request, open);
 }

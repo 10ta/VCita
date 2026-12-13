@@ -72,6 +72,8 @@ class VocabDb extends Dexie {
     this.version(4).stores({ audio: 'key, at' });
     // v5：自动快照
     this.version(5).stores({ snapshots: 'id, at, kind' });
+    // v6：发音改用 Edge 神经语音，清掉旧的 Google 音频缓存（只在本机、不同步），之后会重新预热
+    this.version(6).stores({}).upgrade((tx) => tx.table('audio').clear());
   }
 }
 

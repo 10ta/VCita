@@ -99,7 +99,7 @@ Settings → 数据: export a `.json.gz` backup, or open **自动快照** (snaps
 
 - Without a repo, VCita runs in **local mode**: everything works, but the data exists only in this browser. The app asks for persistent storage and reminds you to sync or export.
 - The token needs only **Contents: Read and write** on that single repo. Fine-grained tokens can't be limited to a directory, so the token can read the whole repo. To revoke it, go to GitHub → Settings → Developer settings → Fine-grained tokens.
-- Network calls: `api.github.com`, or this site's `/api/gh` relay when GitHub is unreachable directly (sync); Google Translate and MyMemory (meanings); Google TTS via `/api/tts` (audio); `fr.wiktionary.org` (lookups). The relays forward requests and store nothing.
+- Network calls: `api.github.com`, or this site's `/api/gh` relay when GitHub is unreachable directly (sync); Google Translate and MyMemory (meanings); Microsoft Edge neural voices via `/api/tts`, with Google TTS as fallback (audio); `fr.wiktionary.org` (lookups). The relays forward requests and store nothing.
 
 > [!WARNING]
 > Browser storage is per site address: `*.pages.dev` and `*.vercel.app` hold separate data. On a new address, use 从 GitHub 数据仓库恢复 (restore from repo).
@@ -117,11 +117,11 @@ Static Vite build with no environment variables. Pushing to `master` redeploys b
 ### Vercel
 
 - Framework preset: Vite. Build command: `npm run build`. Output directory: `dist`.
-- `api/tts.js` and `api/gh.js` deploy automatically as Edge Functions.
+- `api/tts.js` (Node function) and `api/gh.js` (Edge Function) deploy automatically.
 
 ### Verify
 
-Open the site and you should see the first-run screen. `https://<site>/api/tts?q=bonjour&tl=fr` should return an mp3. A blank page means the build step was skipped.
+Open the site and you should see the first-run screen. `https://<site>/api/tts?q=bonjour&tl=fr` should return an mp3 with the response header `X-TTS-Engine: edge` (`google` means Microsoft refused the host and the fallback is reading). A blank page means the build step was skipped.
 
 → Step-by-step setup and the full checklist: [docs/DEPLOY.md](docs/DEPLOY.md)
 
@@ -174,7 +174,8 @@ flowchart LR
 │   ├── features/    # pages: review, library, add, frames, stats, settings; note form
 │   └── ui/          # shared components, hotkeys, preferences
 ├── functions/api/   # Cloudflare Pages Functions: TTS proxy, GitHub relay
-├── api/             # Vercel Edge Functions: same two endpoints
+├── api/             # Vercel Functions: same two endpoints
+├── shared/          # Edge read-aloud protocol, shared by both TTS proxies
 ├── scripts/         # build the offline dictionary files from upstream data
 ├── tests/           # Vitest, incl. in-memory GitHub, audit, pack check, benchmark
 └── docs/            # guide, algorithms, data & sync, deployment, data sources

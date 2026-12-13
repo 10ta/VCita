@@ -3,7 +3,7 @@
 ## Project overview
 
 - VCita: local-first spaced-repetition app for French expressions; static site, data in IndexedDB, optional sync to the owner's private GitHub repo. Human docs: [README.md](README.md), user guide [docs/GUIDE.md](docs/GUIDE.md).
-- Type: static web app (B). Deployed by pushing `master` to Cloudflare Pages and Vercel; the only server code is two proxies (`functions/api/*.js`, `api/*.js`).
+- Type: static web app (B). Deployed by pushing `master` to Cloudflare Pages and Vercel; the only server code is two proxies (`functions/api/*.js` on CF, `api/*.js` on Vercel; the TTS proxy's Edge read-aloud protocol lives in `shared/edgeTts.js`).
 - Stack: TypeScript, React 19, Vite 8, Dexie 4, zod 4, Vitest with fake-indexeddb. Node 22 (`.node-version`).
 - UI language: Chinese only (strings are plain Chinese literals, no i18n layer).
 
@@ -34,6 +34,7 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 - `src/io/` — backup bundle import/export (`bundle.ts`, `pack.ts`), LWW merge (`merge.ts`), bulk lines.
 - `src/lib/` — time zone / study day (`time.ts`), speech + translation, dictionaries (`gender/`, `wikt/`, `alts/`), chunked parsing (`chunked.ts`), etymology condenser (`etymShort.ts`), concept suggestions (`conceptSuggest.ts`), concept table (`concepts.ts`).
 - `src/features/` — pages (`review/`, `library/`, `add/`, `frames/`, `stats/`, `settings/`), note form (`noteform/`), card faces and back zones. Only the review page is in the main bundle; the others are `lazy()` in `App.tsx`.
+- `shared/edgeTts.js` — Microsoft Edge read-aloud protocol (Sec-MS-GEC token ported from Python edge-tts, SSML, frame parsing) and the whole `/api/tts` handler; both hosts only inject their WebSocket. Plain JS, imported by the functions and `tests/edge-tts.test.ts`.
 - `tests/` — Vitest; `fakeGithub.ts` is an in-memory GitHub; `qualityReport.ts` loads dictionaries in Node for audits.
 
 ## Architecture & invariants
@@ -50,7 +51,7 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 
 ## Do not
 
-- Do not add a backend, analytics or third-party scripts beyond the existing translation / TTS / Wiktionnaire calls.
+- Do not add a backend, analytics or third-party scripts beyond the existing translation / TTS (Edge read-aloud via `/api/tts`, Google fallback) / Wiktionnaire calls.
 - Do not store the GitHub token anywhere but the `syncConfig` meta row; never export it.
 - Do not use `force: true` on ref updates or rewrite the data repo's history.
 - Do not change a data-file shape without a schema version, migration and tests.
@@ -77,6 +78,8 @@ No linter config; match the surrounding style (2-space indent, single quotes, se
 
 ## Gotchas
 
+- When Edge audio stops (`X-TTS-Engine: google` on `/api/tts`), compare `shared/edgeTts.js` with the latest Python edge-tts (`constants.py`, `drm.py`) and regenerate the token samples in `tests/edge-tts.test.ts` from it. Changing voices: bump the `edge1|` prefix in `audioKey` (`src/lib/speech.ts`).
+- CF Workers deliver binary WebSocket frames as `Blob`, Node as `ArrayBuffer`; `synthesize` handles both.
 - Tests needing IndexedDB must `import 'fake-indexeddb/auto'` first.
 - `localFiles` runs after every write (pending badge); it relies on the per-file signature (`id + updatedAt`) — a content change without a new `updatedAt` will not be pushed.
 - `importBundle` only gates notes the merge actually writes (new or newer); a fix pack must carry an `updatedAt` later than the local note (including the bump the gate itself made).

@@ -1,7 +1,8 @@
-// 翻译和发音都直连 Google（不需要服务器），翻译失败时退到 MyMemory。
+// 翻译直连 Google（不需要服务器），失败时退到 MyMemory。
 import { db } from '../db/db';
-// 发音：index.html 里设了 <meta name="referrer" content="no-referrer">，Google TTS 不会因来源页面拒绝请求；
-// 依次尝试：同源代理 ./api/tts（CF Pages / Vercel 部署时随站点一起发布）→ 直连 Google → 浏览器自带语音。
+// 发音：同源代理 ./api/tts（CF Pages / Vercel 部署时随站点一起发布，shared/edgeTts.js）用微软 Edge 神经语音读
+// （法语 Henri、中文晓晓、英文 Ava），Edge 不可用时代理自己退到 Google TTS；代理不可用时直连 Google → 浏览器自带语音。
+// index.html 里设了 <meta name="referrer" content="no-referrer">，直连 Google TTS 不会因来源页面拒绝请求。
 const TIMEOUT = 8000;
 
 /** 机翻：Google（越长越准）→ 失败时 MyMemory（匿名每天 5,000 字符，单次 500 字节以内） */
@@ -41,10 +42,12 @@ async function translateMyMemory(text: string, sl: string, tl: string): Promise<
 
 // ---- 发音缓存 ----
 // 同站代理 ./api/tts 能用时，音频先下载成 Blob 存进本机（db.audio），再播放：重听、下次再出现、离线都是零等待。
+// 只存 Edge 读的（响应头 X-TTS-Engine: edge）；代理这次退到 Google 的只留在内存里，下次打开页面再试 Edge，不会一直停在 Google 的音质上。
 // 直连 Google 是跨域的（拿不到音频数据），那条路照旧直接播放、不缓存。
 // 存最近用过的 AUDIO_MAX 条（一条约 10–30 KB，上限约 30–50 MB），超出时删最久没用的
 export const AUDIO_MAX = 2000;
-const audioKey = (text: string, lang: string) => `${lang}|${text}`;
+// 键带音源版本：换声音时改这个前缀（db.ts 的升级里也清一次旧的）
+const audioKey = (text: string, lang: string) => `edge1|${lang}|${text}`;
 /** 代理是否可用：null = 还没试过 */
 let proxyOk: boolean | null = null;
 const fetching = new Map<string, Promise<Blob | null>>();
@@ -78,7 +81,7 @@ function remember(key: string, blob: Blob) {
 }
 
 // ---- 下载排队 ----
-// 同时最多 NET_MAX 个网络请求：并发太多容易被 Google 限流（429），反而全都要现下载。
+// 同时最多 NET_MAX 个网络请求：并发太多容易被上游（微软 / Google）限流（429），反而全都要现下载。
 // 按优先级出队（数字小的先，同级先来先走）：要马上播的 URGENT 最先；预加载按 planSpeech 给的名单顺序
 // （下一张的法语最先、中英文释义最后）。换卡后不在新名单里的旧预加载降到 STALE，和后台预热 WARM 一起
 // 同时只占 LOW_MAX 个名额，不挡要紧的——以前排队是先来先走，答得快时旧预测压在前面，真正的下一张排在最后
@@ -152,7 +155,7 @@ function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | nu
       const r = await fetch(sources[0](text, lang), { signal: ctrl.signal });
       const type = r.headers.get('content-type') ?? '';
       // 只有「代理不存在」才永久停用：404，或返回了网页（本地开发时是 index.html）。
-      // Google 偶尔限流（429 / 5xx）只是这一次失败，暂停一会儿再下，之后照样走代理
+      // 上游偶尔限流（429 / 5xx）只是这一次失败，暂停一会儿再下，之后照样走代理
       if (!r.ok || !type.startsWith('audio')) {
         if (r.status === 404 || (r.ok && !type.startsWith('audio'))) proxyOk = false;
         else if (r.status === 429 || r.status >= 500) { backoff = Math.min(30_000, backoff ? backoff * 2 : 2000); pauseUntil = Date.now() + backoff; }
@@ -161,8 +164,12 @@ function fetchAudio(text: string, lang: string, pri = URGENT): Promise<Blob | nu
       const blob = await r.blob();
       proxyOk = true;
       backoff = 0;
-      // 后台预热的只存本机、不占内存里的位置（几百条会把正在用的挤出去）
-      if (blob.size > 0) { if (priOf(key) < WARM) remember(key, blob); void storeAudio(key, blob); }
+      const keep = r.headers.get('x-tts-engine') !== 'google';
+      // 后台预热的只存本机、不占内存里的位置（几百条会把正在用的挤出去）；Google 兜底的只留在内存里
+      if (blob.size > 0) {
+        if (priOf(key) < WARM || !keep) remember(key, blob);
+        if (keep) void storeAudio(key, blob);
+      }
       return blob.size > 0 ? blob : null;
     } catch { return null; } finally { clearTimeout(timer); done(); }
   })();
@@ -264,7 +271,7 @@ function playUrl(url: string, blobUrl = false): Promise<HTMLAudioElement> {
   });
 }
 
-/** Google TTS 一次最多约 200 字符：长句按句号、逗号切成几段依次读（以前超过 200 字直接退到浏览器自带语音，没有法语声音时就没声） */
+/** 代理一次最多 200 字符（直连 Google TTS 也是）：长句按句号、逗号切成几段依次读（以前超过 200 字直接退到浏览器自带语音，没有法语声音时就没声） */
 export function splitForTts(text: string, max = 180): string[] {
   const t = text.trim();
   if (t.length <= max) return [t];
@@ -301,7 +308,11 @@ async function speakNative(text: string, lang: string, my: number) {
   }
   if (my !== gen) return;
   const base = lang.toLowerCase().split('-')[0];
-  const voice = voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ?? voices.find((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
+  // 同语言里先挑神经语音（Edge 浏览器的 "… Online (Natural)"、Apple 的 Enhanced / Premium），再挑完全同地区的
+  const good = (v: SpeechSynthesisVoice) => /natural|online|neural|enhanced|premium/i.test(v.name);
+  const exact = voices.filter((v) => v.lang.toLowerCase().replace('_', '-') === lang.toLowerCase());
+  const same = voices.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
+  const voice = exact.find(good) ?? same.find(good) ?? exact[0] ?? same[0];
   if (!voice) return;
   s.cancel();
   const u = new SpeechSynthesisUtterance(text);

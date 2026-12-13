@@ -106,7 +106,7 @@ describe('发音缓存', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { warmSpeech } = await import('../src/lib/speech');
     const { db } = await import('../src/db/db');
-    await db.audio.put({ key: 'fr|Déjà là.', blob: new Blob([new Uint8Array([9])]), at: 1 });
+    await db.audio.put({ key: 'edge1|fr|Déjà là.', blob: new Blob([new Uint8Array([9])]), at: 1 });
     await warmSpeech(['Déjà là.', 'Un.', 'Deux.', 'Trois.'].map((text) => ({ text, lang: 'fr' })));
     await vi.waitFor(async () => expect(await db.audio.count()).toBe(4), { timeout: 4000 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -114,5 +114,29 @@ describe('发音缓存', () => {
     // 再来一次：都处理过了，不再请求
     await warmSpeech([{ text: 'Un.', lang: 'fr' }]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('代理这次退到 Google（X-TTS-Engine: google）：照样播放，但不存进本机，下次打开再试 Edge', async () => {
+    const fetchMock = vi.fn(async () => new Response(new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }), { headers: { 'content-type': 'audio/mpeg', 'x-tts-engine': 'google' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { speak } = await import('../src/lib/speech');
+    const { db } = await import('../src/db/db');
+    await speak('Repli sur Google.', 'fr');
+    expect(played).toEqual(['blob:x']);
+    expect(await db.audio.count()).toBe(0);
+    // 同一次打开页面内重听：用内存里的，不再请求
+    await speak('Repli sur Google.', 'fr');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('旧版（Google）缓存的键不再命中', async () => {
+    const fetchMock = vi.fn(async () => new Response(new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }), { headers: { 'content-type': 'audio/mpeg', 'x-tts-engine': 'edge' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { speak } = await import('../src/lib/speech');
+    const { db } = await import('../src/db/db');
+    await db.audio.put({ key: 'fr|Ancien.', blob: new Blob([new Uint8Array([9])]), at: 1 });
+    await speak('Ancien.', 'fr');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await db.audio.get('edge1|fr|Ancien.')).toBeTruthy();
   });
 });

@@ -28,7 +28,7 @@
 3. **Save and Deploy**。构建日志里应该能看到 `vite build` 和 `✓ built in …`
 4. 打开 `https://<项目名>.pages.dev`，应该看到"第一次打开"的二选一页面
 
-`functions/api/tts.js`、`functions/api/gh.js` 会自动发布为 Pages Function（发音代理、GitHub 同步转发），不需要额外设置。
+`functions/api/tts.js`、`functions/api/gh.js` 会自动发布为 Pages Function（发音代理、GitHub 同步转发），不需要额外设置。发音代理连微软 Edge 的朗读服务，协议代码在 `shared/edgeTts.js`，构建时一起打包。
 
 **已经用错误配置部署过**：项目 → **Settings** → **Builds & deployments** → **Build configuration** → **Edit**，按上表改好，
 然后到 **Deployments**，对最新一次点 **⋯ → Retry deployment**。
@@ -49,7 +49,7 @@
 
 3. **Deploy**，完成后打开 `https://<项目名>.vercel.app`
 
-`api/tts.js`、`api/gh.js` 会自动发布为 Edge Function（发音代理、GitHub 同步转发）。
+`api/tts.js` 会自动发布为 Node 函数（发音代理：要连外部 WebSocket 并设请求头，Edge 运行时做不到），`api/gh.js` 发布为 Edge Function（GitHub 同步转发）。
 Node 版本：项目 → **Settings** → **General** → **Node.js Version** 选 22.x（`.node-version` 通常已生效，这里确认一下）。
 
 **改配置后重新部署**：项目 → **Settings** → **Build and Deployment** 改好后，到 **Deployments**，对最新一次点 **⋯ → Redeploy**。
@@ -59,7 +59,7 @@ Node 版本：项目 → **Settings** → **General** → **Node.js Version** �
 | 检查 | 期望结果 |
 |---|---|
 | 打开站点 | 看到"第一次打开"二选一（空白页 = 没有构建，见上文） |
-| 访问 `https://<站点>/api/tts?q=bonjour&tl=fr` | 浏览器播放或下载一段 mp3（发音代理正常） |
+| 访问 `https://<站点>/api/tts?q=bonjour&tl=fr` | 浏览器播放或下载一段 mp3（发音代理正常）。开发者工具 → Network 里看响应头 `X-TTS-Engine`：`edge` = 微软神经语音；`google` = 微软拒绝了这个平台（或改了接口），正在用 Google 兜底，见 `shared/edgeTts.js` 开头的说明 |
 | 访问 `https://<站点>/api/gh?p=/repos/<你>/<数据仓库>` | 返回 JSON（没带令牌时是 GitHub 的 404 / 401 信息，说明转发函数在工作）；返回网页说明函数没发布 |
 | 添加页输入一个词 | 几秒内出现中文和英文翻译 |
 | 设置 → GitHub 同步 → 检查并保存 | 显示仓库信息，没有报错 |
