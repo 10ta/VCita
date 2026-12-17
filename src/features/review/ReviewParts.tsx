@@ -36,7 +36,7 @@ export function GradeButton({ cls, label, r, when, tip, onPick }: { cls: string;
 export function gradeCriterion(kind: Card['type'] | 'listen', r: Rating, peek: 0 | 1 | 2 = 0): string {
   const T: Partial<Record<Card['type'] | 'listen', Partial<Record<Rating, string>>>> = {
     listen: { 1: peek === 2 ? '看了文字才懂' : '听不出来', 2: peek === 1 ? '看了上下文才懂' : '2–3 秒才听懂' },
-    production: { 1: '看了答案觉得陌生', 2: '形式错，或答了别的对说法（再点 ⚑ 题面不唯一）' },
+    production: { 1: '看了答案觉得陌生', 2: '形式错、靠逐词翻译中文才拼出来，或答了别的对说法（再点 ⚑ 题面不唯一）' },
     contrast: { 1: '选错', 2: '选对但靠猜', 3: '选对、说得出为什么' },
     frame: { 1: '想不起句框', 2: '只错小词或配合' },
     apply: { 1: '写不出来', 2: '语法锁有错', 3: '句框和语法锁都对' },
@@ -186,6 +186,7 @@ export const TASKS: Record<string, Task> = {
   recognition: { key: 'recognition', tone: 'blue', icon: 'eye', verb: '看懂', ask: '高亮部分是什么意思？', show: '显示意思' },
   listen: { key: 'listen', tone: 'blue', icon: 'ear', verb: '听懂', ask: '只听声音，听懂了再翻面', show: '显示原文' },
   production: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '用更地道的说法换掉高亮部分', show: '对答案' },
+  productionScene: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '先在脑子里看到这个场景，再用法语说出整句', show: '对答案' },
   cloze: { key: 'cloze', tone: 'green', icon: 'blank', verb: '填空', ask: '横线处填什么？', show: '显示答案' },
   contrast: { key: 'contrast', tone: 'purple', icon: 'split', verb: '选词', ask: '组里哪个词放进横线才对？', show: '显示答案' },
   frame: { key: 'frame', tone: 'grey', icon: 'pen', verb: '写句框', ask: '按功能写出整句骨架', show: '显示答案' },

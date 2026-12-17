@@ -755,3 +755,8 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .nf-sense-list li.muted { list-style: none; margin-left: -20px; }
 .nf-sense-zh { color: var(--dim); }
 .nf-concept { border-style: dashed; }
+
+/* 今晚写几句 */
+.journal-targets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.journal-text { width: 100%; font-size: 15px; line-height: 1.7; padding: 10px 12px; }
+.journal-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }

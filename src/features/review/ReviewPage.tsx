@@ -308,7 +308,9 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   const PRACTICE: Record<Rating, string> = { 1: '稍后再练', 2: '本轮最后', 3: '本轮完成', 4: '本轮完成' };
   const btnNote = (r: Rating) => (!scheduled ? PRACTICE[r] : pv ? `${fmtNextIn(pv[r], fmtMinutes, fmtDays)}后` : '');
   // 评分标准直接写在按钮上（以前在按钮上面单独一行）
-  const task = TASKS[split?.listen ? 'listen' : card?.type ?? 'recognition'] ?? TASKS.recognition;
+  // 只有中文意图的产出题：从场景出发说整句（练的是要说话时把表达调出来的那条路）
+  const zhOnly = card?.type === 'production' && split?.question.label === '中文意图';
+  const task = zhOnly ? TASKS.productionScene : TASKS[split?.listen ? 'listen' : card?.type ?? 'recognition'] ?? TASKS.recognition;
   const gradeCrit = (r: Rating) => (card && split ? gradeCriterion(split.listen ? 'listen' : card.type, r, peek) || GRADE_GENERIC[r] : '');
   // 下一次换天，用本地时间说（设置里的切换时间 + 时区换算过来）
   const rollover = fmtLocalMoment(nextDayStartMs(now, s.dayStartHour), now);

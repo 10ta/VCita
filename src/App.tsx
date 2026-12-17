@@ -19,6 +19,7 @@ import { FrProvider } from './features/FrText';
 // 复习页在主包里；其他页面第一次打开时才加载（首屏少下载、少解析一半以上的代码）
 const LibraryPage = lazy(() => import('./features/library/LibraryPage').then((m) => ({ default: m.LibraryPage })));
 const AddPage = lazy(() => import('./features/add/AddPage').then((m) => ({ default: m.AddPage })));
+const JournalPage = lazy(() => import('./features/journal/JournalPage').then((m) => ({ default: m.JournalPage })));
 const FramesPage = lazy(() => import('./features/frames/FramesPage').then((m) => ({ default: m.FramesPage })));
 const StatsPage = lazy(() => import('./features/stats/StatsPage').then((m) => ({ default: m.StatsPage })));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -28,6 +29,7 @@ const NAV = [
   { key: 'review', label: '复习' },
   { key: 'library', label: '词库' },
   { key: 'frames', label: '语块' },
+  { key: 'journal', label: '日记' },
   { key: 'add', label: '添加' },
   { key: 'stats', label: '统计' },
   { key: 'settings', label: '设置' },
@@ -130,6 +132,7 @@ export function App() {
             : route === 'library' ? <LibraryPage deckId={deckId} />
             : route === 'add' ? <AddPage deckId={deckId} />
             : route === 'frames' ? <FramesPage deckId={deckId} />
+            : route === 'journal' ? <JournalPage deckId={deckId} />
             : <StatsPage deckId={deckId} />}
           </Suspense>
         </ErrorBoundary>
