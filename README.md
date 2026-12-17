@@ -190,6 +190,7 @@ npm run build       # type check + production build into dist/
 npm run check-pack  # VCITA_PACK=<pack.json> — check an import pack against the quality rules
 npm run audit       # VCITA_EXPORT=<export> — run every rule over a full export
 npm run fixme       # VCITA_EXPORT=<export> — list ⚑ flagged notes with their cards and related notes
+npm run data-edit   # VCITA_DATA=<sync data folder> VCITA_EDIT=<edit.json> [VCITA_WRITE=1] — edit the synced data directly (fix notes, add notes, clip basket), checked against the quality rules
 npm run bench       # VCITA_BENCH=1 — timings for answer, queue, sync serialization, parsing
 ```
 

@@ -20,6 +20,7 @@
 | Check an import pack | `VCITA_PACK=<pack.json> [VCITA_EXPORT=<export>] npm run check-pack` |
 | Audit a full export | `VCITA_EXPORT=<export.json(.gz)> npm run audit` |
 | List ⚑ flagged notes to fix | `VCITA_EXPORT=<export> [VCITA_OUT=<report.json>] npm run fixme` (each note, the card the comment is about, card states, notes mentioned in the comment, same root / cluster / contrast group / concept) |
+| Edit the synced data directly | `VCITA_DATA=<data repo>/VCita VCITA_EDIT=<edit.json> [VCITA_WRITE=1] [VCITA_OUT=<changes.json>] npm run data-edit` (patch notes, add notes, set clip status; same quality gate as imports; writes only changed `.json.gz` files, which the app pulls with LWW on next sync). Format in the header of `tests/data-edit.test.ts`; the `vcita-data` skill drives it |
 
 `VCITA_EXPORT` is an export file or the sync data folder itself (e.g. `MesDonnees/VCita`, read through `applyRemoteFile` like a sync pull). To use the remote state without touching a checkout: `git -C <data repo> fetch && git -C <data repo> archive origin/main VCita | tar -x -C <tmp>`.
 | Benchmark | `VCITA_BENCH=1 [VCITA_NOTES=3000 VCITA_LOGS=60000] npm run bench` |

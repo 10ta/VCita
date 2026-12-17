@@ -11,7 +11,8 @@
     "check-pack": "vitest run tests/check-pack.test.ts --reporter=verbose",
     "audit": "vitest run tests/audit-export.test.ts --reporter=verbose",
     "bench": "vitest run tests/bench.test.ts --reporter=verbose",
-    "fixme": "vitest run tests/fixme-report.test.ts --reporter=verbose"
+    "fixme": "vitest run tests/fixme-report.test.ts --reporter=verbose",
+    "data-edit": "vitest run tests/data-edit.test.ts --reporter=verbose"
   },
   "dependencies": {
     "dexie": "^4.4.6",
