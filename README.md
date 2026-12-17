@@ -175,8 +175,8 @@ flowchart LR
 │   └── ui/          # shared components, hotkeys, preferences
 ├── functions/api/   # Cloudflare Pages Functions: TTS proxy, GitHub relay
 ├── api/             # Vercel Functions: same two endpoints
-├── shared/          # Edge read-aloud protocol, shared by both TTS proxies
-├── scripts/         # build the offline dictionary files from upstream data
+├── shared/          # Edge read-aloud protocol and voice list, shared by the TTS proxies and the app
+├── scripts/         # build the offline dictionary files; probe-voices.py regenerates the Edge voice list
 ├── tests/           # Vitest, incl. in-memory GitHub, audit, pack check, benchmark
 └── docs/            # guide, algorithms, data & sync, deployment, data sources
 ```

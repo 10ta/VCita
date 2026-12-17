@@ -1,6 +1,6 @@
 // 发音声音选择：一门语言的全部 Edge 声音（按地区分组）+ Google 旧引擎。设置页和复习页共用。
 // 选择存在本机偏好 prefs.voices（按主语言），改了立刻用新声音试读一句
-import { GOOGLE, defaultVoice, langBase, voiceLabel, voicesFor } from '../../shared/edgeVoices.js';
+import { GOOGLE, canonicalVoice, defaultVoice, langBase, voiceLabel, voicesFor } from '../../shared/edgeVoices.js';
 import { setPrefs, usePrefs } from '../ui/prefs';
 import { speak } from '../lib/speech';
 
@@ -28,7 +28,9 @@ export function VoicePicker({ lang, sample, compact }: { lang: string; sample?: 
   const base = langBase(lang);
   const voices = voicesFor(lang);
   const def = defaultVoice(lang);
-  const chosen = prefs.voices?.[base] ?? '';
+  // 以前选的如果是别名（如 Henri），显示成实际的声音（Yves）
+  const stored = prefs.voices?.[base];
+  const chosen = stored ? canonicalVoice(stored) : '';
   const text = sample?.trim() || SAMPLES[base];
 
   const groups = new Map<string, typeof voices>();

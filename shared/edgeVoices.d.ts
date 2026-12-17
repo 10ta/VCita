@@ -2,6 +2,7 @@
 export interface EdgeVoice { name: string; female: boolean }
 export const VOICE_LIST: EdgeVoice[];
 export const GOOGLE: 'google';
+export function canonicalVoice(name: string): string;
 export function langBase(lang: string | null | undefined): string;
 export function voicesFor(lang: string | null | undefined): EdgeVoice[];
 export function defaultVoice(lang: string | null | undefined): string | null;

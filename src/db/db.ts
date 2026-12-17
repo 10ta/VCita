@@ -1,5 +1,6 @@
 // 本地数据库（IndexedDB）。它是唯一的数据源；GitHub 数据仓库是它的同步副本。
 import { defaultVoice } from '../../shared/edgeVoices.js';
+import { ALIASES } from '../../shared/edgeVoiceData.js';
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Card, Clip, Deck, Encounter, Known, Note, ReviewLog, Text } from '../schema';
 
@@ -86,6 +87,19 @@ class VocabDb extends Dexie {
       });
       await t.bulkPut(moved);
       await t.bulkDelete(old.map((r) => r.key));
+    });
+    // v8：微软把一些声音名字映射到同一个声音（fr-FR Henri / Rémy = Yves 等）。别名下存的音频改挂到实际的声音下，
+    // 实际声音下已经有同一句时保留那条
+    this.version(8).stores({}).upgrade(async (tx) => {
+      const t = tx.table('audio');
+      for (const [alias, voice] of Object.entries(ALIASES)) {
+        const old = await t.where('key').startsWith(`${alias}|`).toArray();
+        if (!old.length) continue;
+        const moved = old.map((r) => ({ ...r, key: voice + r.key.slice(alias.length) }));
+        const have = new Set((await t.bulkGet(moved.map((r) => r.key))).filter(Boolean).map((r) => r.key));
+        await t.bulkPut(moved.filter((r) => !have.has(r.key)));
+        await t.bulkDelete(old.map((r) => r.key));
+      }
     });
   }
 }

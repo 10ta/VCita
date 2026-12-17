@@ -106,7 +106,7 @@ describe('发音缓存', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { warmSpeech } = await import('../src/lib/speech');
     const { db } = await import('../src/db/db');
-    await db.audio.put({ key: 'fr-FR-HenriNeural|fr|Déjà là.', blob: new Blob([new Uint8Array([9])]), at: 1 });
+    await db.audio.put({ key: 'fr-FR-YvesNeural|fr|Déjà là.', blob: new Blob([new Uint8Array([9])]), at: 1 });
     await warmSpeech(['Déjà là.', 'Un.', 'Deux.', 'Trois.'].map((text) => ({ text, lang: 'fr' })));
     await vi.waitFor(async () => expect(await db.audio.count()).toBe(4), { timeout: 4000 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -137,12 +137,12 @@ describe('发音缓存', () => {
     await db.audio.put({ key: 'fr|Ancien.', blob: new Blob([new Uint8Array([9])]), at: 1 });
     await speak('Ancien.', 'fr');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(await db.audio.get('fr-FR-HenriNeural|fr|Ancien.')).toBeTruthy();
+    expect(await db.audio.get('fr-FR-YvesNeural|fr|Ancien.')).toBeTruthy();
   });
 
   it('选了别的声音：请求带 v=，缓存键带声音名；代理退回别的声音时不存本机', async () => {
     const fetchMock = vi.fn(async (url: string) => new Response(new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }), {
-      headers: { 'content-type': 'audio/mpeg', 'x-tts-engine': 'edge', 'x-tts-voice': url.includes('Plus%20tard') ? 'fr-FR-HenriNeural' : 'fr-CA-SylvieNeural' },
+      headers: { 'content-type': 'audio/mpeg', 'x-tts-engine': 'edge', 'x-tts-voice': url.includes('Plus%20tard') ? 'fr-FR-YvesNeural' : 'fr-CA-SylvieNeural' },
     }));
     vi.stubGlobal('fetch', fetchMock);
     const { setPrefs } = await import('../src/ui/prefs');
@@ -154,7 +154,7 @@ describe('发音缓存', () => {
     await speak('Salut Sylvie.', 'fr');
     expect(String(fetchMock.mock.calls[0][0])).toContain('&v=fr-CA-SylvieNeural');
     expect(await db.audio.get('fr-CA-SylvieNeural|fr|Salut Sylvie.')).toBeTruthy();
-    // 这次 Sylvie 用不了，代理读成了 Henri：照样播放，不存
+    // 这次 Sylvie 用不了，代理读成了 Yves：照样播放，不存
     await speak('Plus tard.', 'fr');
     expect(await db.audio.count()).toBe(1);
     setPrefs({ voices: {} });

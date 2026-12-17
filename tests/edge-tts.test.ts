@@ -48,9 +48,9 @@ describe('Edge 朗读协议', () => {
     expect(edge.secMsGec(1765613100)).not.toBe(same);
   });
 
-  it('默认声音：法语 Henri、中文晓晓、英文 Ava，其他语言取本国地区的；Edge 没有的语言是 null', () => {
-    expect(edge.voiceFor('fr')).toBe('fr-FR-HenriNeural');
-    expect(edge.voiceFor('fr-CA')).toBe('fr-FR-HenriNeural');
+  it('默认声音：法语 Yves、中文晓晓、英文 Ava，其他语言取本国地区的；Edge 没有的语言是 null', () => {
+    expect(edge.voiceFor('fr')).toBe('fr-FR-YvesNeural');
+    expect(edge.voiceFor('fr-CA')).toBe('fr-FR-YvesNeural');
     expect(edge.voiceFor('zh-CN')).toBe('zh-CN-XiaoxiaoNeural');
     expect(edge.voiceFor('en')).toBe('en-US-AvaNeural');
     expect(edge.voiceFor('de')).toMatch(/^de-DE-/);
@@ -59,13 +59,19 @@ describe('Edge 朗读协议', () => {
 
   it('声音列表：一门语言的全部地区，含官方列表里没有、实测能用的', () => {
     const fr = voices.voicesFor('fr').map((v: { name: string }) => v.name);
-    expect(fr).toEqual(expect.arrayContaining(['fr-FR-DeniseNeural', 'fr-FR-HenriNeural', 'fr-FR-VivienneMultilingualNeural', 'fr-CA-SylvieNeural', 'fr-BE-GerardNeural', 'fr-CH-ArianeNeural']));
+    expect(fr).toEqual(expect.arrayContaining(['fr-FR-YvesNeural', 'fr-FR-YvetteNeural', 'fr-CA-SylvieNeural', 'fr-BE-GerardNeural', 'fr-CH-ArianeNeural']));
+    // 别名（读出来是 Yves / Yvette）不列出
+    expect(fr).not.toContain('fr-FR-HenriNeural');
+    expect(fr).not.toContain('fr-FR-DeniseNeural');
     expect(fr.every((n: string) => n.startsWith('fr-'))).toBe(true);
     expect(voices.voicesFor('zh-CN').some((v: { name: string }) => v.name.startsWith('zh-TW-'))).toBe(true);
     // 选了别的语言的声音、乱写的：用默认；google 原样
     expect(voices.resolveVoice('fr', 'fr-CA-SylvieNeural')).toBe('fr-CA-SylvieNeural');
-    expect(voices.resolveVoice('fr', 'zh-CN-XiaoxiaoNeural')).toBe('fr-FR-HenriNeural');
-    expect(voices.resolveVoice('fr', '<script>')).toBe('fr-FR-HenriNeural');
+    expect(voices.resolveVoice('fr', 'zh-CN-XiaoxiaoNeural')).toBe('fr-FR-YvesNeural');
+    expect(voices.resolveVoice('fr', '<script>')).toBe('fr-FR-YvesNeural');
+    // 以前选的别名换成实际的声音（缓存键也跟着统一）
+    expect(voices.resolveVoice('fr', 'fr-FR-HenriNeural')).toBe('fr-FR-YvesNeural');
+    expect(voices.resolveVoice('fr', 'fr-FR-VivienneMultilingualNeural')).toBe('fr-FR-YvetteNeural');
     expect(voices.resolveVoice('fr', 'google')).toBe('google');
     expect(voices.resolveVoice('la', undefined)).toBe('google');
     expect(voices.voiceLabel('fr-FR-VivienneMultilingualNeural')).toBe('Vivienne（多语）');
@@ -150,8 +156,8 @@ describe('Edge 朗读协议', () => {
 
     used.length = 0;
     const r2 = await edge.ttsResponse(new Request('https://x/api/tts?q=Salut&tl=fr&v=fr-CA-SylvieNeural'), open('fr-CA-SylvieNeural'));
-    expect(used).toEqual(['fr-CA-SylvieNeural', 'fr-FR-HenriNeural']);
-    expect(r2.headers.get('X-TTS-Voice')).toBe('fr-FR-HenriNeural');
+    expect(used).toEqual(['fr-CA-SylvieNeural', 'fr-FR-YvesNeural']);
+    expect(r2.headers.get('X-TTS-Voice')).toBe('fr-FR-YvesNeural');
     expect(r2.headers.get('Cache-Control')).toBe('no-store');
 
     const fetchMock = vi.fn(async () => new Response(new Uint8Array([1]), { headers: { 'content-type': 'audio/mpeg' } }));

@@ -3,7 +3,7 @@ import { db } from '../db/db';
 import { getPrefs } from '../ui/prefs';
 import { GOOGLE, langBase, resolveVoice } from '../../shared/edgeVoices.js';
 // 发音：同源代理 ./api/tts（CF Pages / Vercel 部署时随站点一起发布，shared/edgeTts.js）用微软 Edge 神经语音读
-// （各语言的声音在设置 / 复习页里选，存在本机偏好 prefs.voices；默认法语 Henri、中文晓晓、英文 Ava），
+// （各语言的声音在设置 / 复习页里选，存在本机偏好 prefs.voices；默认法语 Yves、中文晓晓、英文 Ava），
 // 选的声音用不了时代理退到默认声音，Edge 不可用时再退到 Google TTS；代理不可用时直连 Google → 浏览器自带语音。
 // index.html 里设了 <meta name="referrer" content="no-referrer">，直连 Google TTS 不会因来源页面拒绝请求。
 const TIMEOUT = 8000;
