@@ -5,6 +5,7 @@ import { ROOT_LABEL, TRAP_LABEL, type Card, type Note, type Settings } from '../
 import { dayStartMs, daysBetween, fmtDays, fromIso, studyDay } from '../lib/time';
 import { speak } from '../lib/speech';
 import { frameMeta, pickTopic } from '../lib/frames';
+import type { Prefs } from '../ui/prefs';
 import { currentR, validWeights, type Memory } from '../srs/fsrs';
 import { Fr } from './FrText';
 import { autoClozeHint, choiceLabel, clozeTargets, hasCloze, hasInlineHint, lemmaOutsideMark } from '../schema/validate';
@@ -121,7 +122,9 @@ export interface CardView {
   answers: Face[];
   /** 背面的线索：认读、挖空显示词族 / 出处 / 补充；产出只显示补充 */
   cues: 'all' | 'extra';
-  /** 听力认读：题面不显示文字 */
+  /** 题面遮住文字、只放声音（听力卡和「认读遮字」的卡都是） */
+  masked?: boolean;
+  /** 听力卡：遮住文字，而且按听没听出来评分 */
   listen?: boolean;
   /** 产出卡这次用的法语答案（带 {{…}}），对照自己写的用 */
   answerFr?: string;
@@ -232,16 +235,24 @@ function paraphraseView(note: Note, s: Settings, labels: [string, string, string
   };
 }
 
+/** 认读卡的正面：text 显示文字；listen 听力卡（遮字，按听力评分）；mask 认读遮字（遮字，仍按认读评分） */
+export type RecognitionFront = 'text' | 'listen' | 'mask';
+/** 这条笔记的认读卡用哪种正面：听力卡优先，范围以外的再看「认读遮字」 */
+export function recognitionFront(note: Pick<Note, 'layer'>, p: Pick<Prefs, 'listenCards' | 'maskRecognition'>): RecognitionFront {
+  if (p.listenCards === 'all' || (p.listenCards === 'core' && note.layer === 'core')) return 'listen';
+  return p.maskRecognition ? 'mask' : 'text';
+}
+
 /** 三种卡的正反面。旋转和题面切换只作用于认读卡 */
 /** variant：第几个版本，复习时传卡片的复习次数，每次复习轮换一个句子 / 场景 */
-export function cardView(type: Card['type'], note: Note, s: Settings, labels: [string, string, string], variant = 0, listen = false, group: Note[] = []): CardView {
+export function cardView(type: Card['type'], note: Note, s: Settings, labels: [string, string, string], variant = 0, front: RecognitionFront = 'text', group: Note[] = []): CardView {
   if (type === 'contrast') return contrastView(note, group, s, labels, variant);
   if (type === 'frame' || type === 'apply') return frameView(type, note, s, labels, variant);
   if (type === 'paraphrase') return paraphraseView(note, s, labels);
-  // 听力认读：正面只有声音，翻面显示句子和两个翻译
-  if (listen && type === 'recognition' && note.sentence) {
+  // 听力卡、认读遮字：正面只有声音，翻面显示句子和两个翻译
+  if (front !== 'text' && type === 'recognition' && note.sentence) {
     const f = faces(note, s, labels, variant);
-    return { question: { ...f[0], text: '', label: '听' }, hint: null, cues: 'all', answers: f, listen: true };
+    return { question: { ...f[0], text: '', label: '听' }, hint: null, cues: 'all', answers: f, masked: true, ...(front === 'listen' ? { listen: true } : {}) };
   }
   if (type === 'production') {
     // 正面：法语题面（高亮的是要换掉的简单说法）；没有法语题面的旧题退回中文意图（也可以 {{…}} 高亮考点）

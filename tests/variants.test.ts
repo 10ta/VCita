@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardView, pickIntent, pickSentence } from '../src/features/CardFace';
+import { cardView, pickIntent, pickSentence, recognitionFront } from '../src/features/CardFace';
 import { SettingsSchema } from '../src/schema';
 import { NoteV2 } from '../src/schema/v2';
 import { toIso } from '../src/lib/time';
@@ -48,9 +48,26 @@ describe('内联提示与听力认读', () => {
     expect(v.hint).toBeNull();
   });
   it('听力认读：题面没有文字，有朗读内容；答案是句子和两个翻译', () => {
-    const v = cardView('recognition', note(), S, L, 0, true);
+    const v = cardView('recognition', note(), S, L, 0, 'listen');
     expect([v.listen, v.question.text, v.question.speakText, v.answers.length]).toEqual([true, '', 'A x.', 3]);
-    expect(cardView('production', note(), S, L, 0, true).listen).toBeUndefined();
+    expect(cardView('production', note(), S, L, 0, 'listen').listen).toBeUndefined();
+  });
+  it('认读遮字：正反面和听力卡一样，但不算听力卡；只作用于认读卡', () => {
+    const { listen, ...asListen } = cardView('recognition', note(), S, L, 0, 'listen');
+    const m = cardView('recognition', note(), S, L, 0, 'mask');
+    expect(listen).toBe(true);
+    expect(m).toEqual(asListen);
+    expect(m.masked).toBe(true);
+    expect(m.listen).toBeUndefined();
+    expect(cardView('recognition', note(), S, L).masked).toBeUndefined();
+    for (const t of ['production', 'cloze', 'contrast', 'paraphrase'] as const) expect(cardView(t, note(), S, L, 0, 'mask').masked).toBeUndefined();
+  });
+  it('认读卡用哪种正面：听力卡优先，范围以外才看认读遮字', () => {
+    const f = (layer: 'core' | 'mid', listenCards: 'off' | 'core' | 'all', maskRecognition: boolean) => recognitionFront({ layer }, { listenCards, maskRecognition });
+    expect([f('core', 'core', false), f('mid', 'core', false)]).toEqual(['listen', 'text']);
+    expect([f('core', 'core', true), f('mid', 'core', true)]).toEqual(['listen', 'mask']);
+    expect([f('core', 'off', true), f('mid', 'off', true)]).toEqual(['mask', 'mask']);
+    expect([f('mid', 'all', true), f('mid', 'all', false), f('core', 'off', false)]).toEqual(['listen', 'listen', 'text']);
   });
   it('只挖词条里一个小词的备用例句（faire l\'impasse {{sur}}）只给挖空卡：认读 / 听力 / 辨析卡不轮到它', () => {
     const n = note({
@@ -59,7 +76,7 @@ describe('内联提示与听力认读', () => {
     });
     expect([0, 1, 2].map((v) => pickSentence(n, 'recognition', v))).toEqual([n.sentence, n.altSentences[1], n.sentence]);
     expect([0, 1, 2].map((v) => pickSentence(n, 'cloze', v))).toEqual([n.sentence, n.altSentences[0], n.altSentences[1]]);
-    const listen = cardView('recognition', n, S, L, 1, true);
+    const listen = cardView('recognition', n, S, L, 1, 'listen');
     expect(listen.answers[0].speakText).toBe("On ne peut pas faire l'impasse sur la sécurité.");
   });
 });

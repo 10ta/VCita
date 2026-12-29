@@ -184,6 +184,7 @@ export function FixButton({ note, cardType }: { note: Note; cardType: string }) 
 interface Task { key: string; tone: 'blue' | 'orange' | 'green' | 'purple' | 'grey'; icon: keyof typeof TASK_ICON; verb: string; ask: string; show: string }
 export const TASKS: Record<string, Task> = {
   recognition: { key: 'recognition', tone: 'blue', icon: 'eye', verb: '看懂', ask: '高亮部分是什么意思？', show: '显示意思' },
+  recognitionMasked: { key: 'recognition', tone: 'blue', icon: 'eye', verb: '看懂', ask: '先听，听不出再看文字', show: '显示意思' },
   listen: { key: 'listen', tone: 'blue', icon: 'ear', verb: '听懂', ask: '只听声音，听懂了再翻面', show: '显示原文' },
   production: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '用更地道的说法换掉高亮部分', show: '对答案' },
   productionScene: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '先在脑子里看到这个场景，再用法语说出整句', show: '对答案' },

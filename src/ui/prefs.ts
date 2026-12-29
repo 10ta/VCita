@@ -9,6 +9,8 @@ export interface Prefs {
   autoRead: boolean;
   /** 听力卡：认读卡正面只放声音、不显示文字（核心词 / 全部 / 关）。听力卡出题时总是会读，和自动读无关 */
   listenCards: 'off' | 'core' | 'all';
+  /** 认读遮字：听力卡范围以外的认读卡也先遮住文字、只放声音，但仍按认读评分（看了文字不扣分） */
+  maskRecognition: boolean;
   showT1: boolean;
   showT2: boolean;
   pageSize: number;
@@ -20,7 +22,7 @@ export interface Prefs {
   voices: Record<string, string>;
 }
 const KEY = 'vf_prefs';
-const DEFAULTS: Prefs = { deckId: null, autoPlay: false, autoRead: true, listenCards: 'core', showT1: true, showT2: false, pageSize: 30, addOrigin: 'mined', readColors: true, voices: {} };
+const DEFAULTS: Prefs = { deckId: null, autoPlay: false, autoRead: true, listenCards: 'core', maskRecognition: false, showT1: true, showT2: false, pageSize: 30, addOrigin: 'mined', readColors: true, voices: {} };
 
 let cache: Prefs = (() => {
   try {

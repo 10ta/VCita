@@ -462,15 +462,16 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
   .page { animation: none; }
 }
 
-/* 听力卡正面：遮住的就是背面那行答案（.answer .a1，样式不变）；悬停露出上下文（要听的部分 .cloze 仍遮住），点一下全部露出 */
+/* 听力卡、认读遮字的正面：遮住的就是背面那行答案（.answer .a1，样式不变）；悬停露出上下文（要听的部分 .cloze 仍遮住），点一下全部露出 */
 .listen-mask .a1 { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .listen-mask .a1 > span, .listen-mask .a1 .cloze { transition: filter .15s; }
 .listen-mask.peek-0 .a1 > span { filter: blur(7px); }
 .listen-mask.peek-1 .a1 .cloze { filter: blur(7px); }
 .listen-peek { font-size: 12px; color: var(--dim); }
 .audio-ctl { display: inline-flex; border: 1px solid #333; border-radius: 20px; overflow: hidden; }
-.audio-ctl button { border: 0; border-radius: 0; background: transparent; padding: 4px 11px; font-family: var(--mono); font-size: 12px; color: var(--dim); cursor: pointer; }
+.audio-ctl button { white-space: nowrap; border: 0; border-radius: 0; background: transparent; padding: 4px 11px; font-family: var(--mono); font-size: 12px; color: var(--dim); cursor: pointer; }
 .audio-ctl button + button { border-left: 1px solid #333; }
+.audio-ctl button:disabled { opacity: .4; cursor: default; }
 .audio-ctl button.is-on { color: var(--accent); background: var(--accent-dim); }
 /* 发音声音下拉框：复习页工具栏里是和上面一样的胶囊，设置页里带「试听」按钮 */
 .voice-pick { display: inline-flex; gap: 8px; align-items: center; }
@@ -699,7 +700,7 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .tone-grey { background: var(--surface2); color: #c9c7c4; } .tone-grey .ask { color: var(--dim); }
 /* 认读卡的高亮用蓝色（看懂它），产出卡保持橙色（换掉它） */
 /* 听力卡的原文（正面遮住的那行、翻面后的答案）同样是「看懂」，也用蓝色 */
-.review-card.k-recognition .question b.cloze, .review-card.k-listen b.cloze { color: #93c2fb; background: rgba(96, 165, 250, .16); }
+.review-card.k-recognition .question b.cloze, .review-card.is-masked b.cloze { color: #93c2fb; background: rgba(96, 165, 250, .16); }
 /* 产出卡：底色和边框带一点橙，输入框常驻 */
 .review-card.k-production { background: #15130f; border-color: #4a2a18; }
 .review-card.k-production .show-btn { border-color: rgba(232, 68, 0, .45); background: rgba(232, 68, 0, .10); color: #ff8a5c; }

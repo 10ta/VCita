@@ -16,7 +16,7 @@ import { useHotkeys, useNow } from '../../ui/hooks';
 import { toast } from '../../ui/toast';
 import { langLabel } from '../../ui/langs';
 import { syncIfAuto } from '../../sync/engine';
-import { CardStats, cardView, SpeakBtn } from '../CardFace';
+import { CardStats, cardView, recognitionFront, SpeakBtn } from '../CardFace';
 import { VoicePicker } from '../VoicePicker';
 import { BackZones, zoneHeadsOf } from '../BackZones';
 import { ClusterStrip, learnedMates, undoClusterLeave } from './ClusterStrip';
@@ -119,16 +119,16 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   const labels: [string, string, string] = s ? [langLabel(s.sourceLang), langLabel(s.targetLang1), langLabel(s.targetLang2)] : ['', '', ''];
   const autoRead = prefs.autoRead ?? true;
   const listenCards = prefs.listenCards ?? 'core';
-  const listen = !!note && (listenCards === 'all' || (listenCards === 'core' && note.layer === 'core'));
+  const front = note ? recognitionFront(note, prefs) : 'text';
   const group = useMemo(() => (note?.contrastGroup ? (notes ?? []).filter((n) => n.contrastGroup === note.contrastGroup && n.id !== note.id) : []), [note, notes]);
-  const split = note && s && card ? cardView(card.type, note, s, labels, card.reps, listen, group) : null;
+  const split = note && s && card ? cardView(card.type, note, s, labels, card.reps, front, group) : null;
   // 产出卡提示有几级：中文意思（有就算一级）+ 首字母
   const hintSteps = (split?.meaningHint ? 1 : 0) + (split?.hint ? 1 : 0);
   // 产出卡可以先写出答案，揭示后和标准答案并排对照（不自动判对错）
   const [typed, setTyped] = useState('');
   // 产出卡的提示分两级，默认收起：第一下（H）中文意思——看不懂题面的换说法时用；第二下首字母
   const [hintLevel, setHintLevel] = useState(0);
-  // 听力卡偷看文字：0 没看；1 看了上下文（悬停）；2 连要听的部分也看了（点一下 / H）
+  // 遮住文字的卡（听力卡、认读遮字）偷看：0 没看；1 看了上下文（悬停）；2 连要听的部分也看了（点一下 / H）
   const [peek, setPeek] = useState<0 | 1 | 2>(0);
   const peekTimer = useRef<number | undefined>(undefined);
   useEffect(() => { setTyped(''); setHintLevel(0); setPeek(0); }, [currentId]);
@@ -157,9 +157,8 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   const viewOf = (nc: Card) => {
     const nn = noteMap.get(nc.noteId);
     if (!nn || !s) return null;
-    const nListen = listenCards === 'all' || (listenCards === 'core' && nn.layer === 'core');
     const nGroup = nn.contrastGroup ? (notes ?? []).filter((x) => x.contrastGroup === nn.contrastGroup && x.id !== nn.id) : [];
-    return cardView(nc.type, nn, s, labels, nc.reps, nListen, nGroup);
+    return cardView(nc.type, nn, s, labels, nc.reps, recognitionFront(nn, prefs), nGroup);
   };
   useEffect(() => {
     if (!split || !card || !s || !note) return;
@@ -208,15 +207,15 @@ export function ReviewPage({ deckId }: { deckId: string }) {
     if (!split || !card) return;
     if (replay.current === card.id) {
       replay.current = null;
-      const t = split.listen || frontIsSource ? split.question : sourceAnswer;
-      if ((autoRead || split.listen) && t?.speakText) { lastSpoken.current = `${card.id}:${split.listen ? 'l' : ''}:${revealed ? 'b' : 'f'}`; void speak(t.speakText, t.lang); }
+      const t = split.masked || frontIsSource ? split.question : sourceAnswer;
+      if ((autoRead || split.masked) && t?.speakText) { lastSpoken.current = `${card.id}:${split.masked ? 'l' : ''}:${revealed ? 'b' : 'f'}`; void speak(t.speakText, t.lang); }
       return;
     }
-    // 听力卡出题时总要读（不读就没法答）；其他情况看「自动读」
-    if (!autoRead && !(split.listen && !revealed)) return;
+    // 遮住文字的卡（听力卡、认读遮字）出题时总要读（不读就没法答）；其他情况看「自动读」
+    if (!autoRead && !(split.masked && !revealed)) return;
     const target = !revealed ? (frontIsSource ? split.question : null) : (frontIsSource ? null : sourceAnswer ?? null);
     if (!target) return;
-    const key = `${card.id}:${split.listen ? 'l' : ''}:${revealed ? 'b' : 'f'}`;
+    const key = `${card.id}:${split.masked ? 'l' : ''}:${revealed ? 'b' : 'f'}`;
     if (lastSpoken.current === key) return;
     lastSpoken.current = key;
     void speak(target.speakText, target.lang);
@@ -233,7 +232,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
     if (k === 'p' || k === 'P') return void suspend();
     if (k === 'e' || k === 'E') return setEditing(true);
     if ((k === 'h' || k === 'H') && card.type === 'production' && !revealed) return setHintLevel((l) => Math.min(l + 1, hintSteps));
-    if ((k === 'h' || k === 'H') && split?.listen && !revealed) return setPeek(2);
+    if ((k === 'h' || k === 'H') && split?.masked && !revealed) return setPeek(2);
     if (k === 'l' || k === 'L') return openInLibrary(card.noteId);
     // R：重听法语。题面不是法语时，翻面后读答案；没翻面就读题面（手动按的，读什么都行）
     if (k === 'r' || k === 'R') {
@@ -310,7 +309,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   // 评分标准直接写在按钮上（以前在按钮上面单独一行）
   // 只有中文意图的产出题：从场景出发说整句（练的是要说话时把表达调出来的那条路）
   const zhOnly = card?.type === 'production' && split?.question.label === '中文意图';
-  const task = zhOnly ? TASKS.productionScene : TASKS[split?.listen ? 'listen' : card?.type ?? 'recognition'] ?? TASKS.recognition;
+  const task = zhOnly ? TASKS.productionScene : split?.masked && !split.listen ? TASKS.recognitionMasked : TASKS[split?.listen ? 'listen' : card?.type ?? 'recognition'] ?? TASKS.recognition;
   const gradeCrit = (r: Rating) => (card && split ? gradeCriterion(split.listen ? 'listen' : card.type, r, peek) || GRADE_GENERIC[r] : '');
   // 下一次换天，用本地时间说（设置里的切换时间 + 时区换算过来）
   const rollover = fmtLocalMoment(nextDayStartMs(now, s.dayStartHour), now);
@@ -329,6 +328,11 @@ export function ReviewPage({ deckId }: { deckId: string }) {
           <button type="button" className={listenCards !== 'off' ? 'is-on' : ''} onClick={() => setPrefs({ listenCards: LISTEN_NEXT[listenCards] })}
             title="听力卡：认读卡正面只放声音，闭眼听懂再翻面。核心词 → 全部 → 关。听力卡出题时总会读，和自动读无关">
             听力卡：{LISTEN_LABEL[listenCards]}
+          </button>
+          <button type="button" className={prefs.maskRecognition && listenCards !== 'all' ? 'is-on' : ''} disabled={listenCards === 'all'}
+            onClick={() => setPrefs({ maskRecognition: !prefs.maskRecognition })}
+            title={listenCards === 'all' ? '听力卡选了「全部」，所有认读卡都已遮住文字' : '认读遮字：听力卡以外的认读卡也先遮住文字、只放声音，听不出来再看。仍按看没看懂评分，看了文字不扣分'}>
+            认读遮字：{prefs.maskRecognition ? '开' : '关'}
           </button>
         </span>
         {/* 学习语言的发音声音：改了立刻用新声音读这张卡 */}
@@ -387,13 +391,13 @@ export function ReviewPage({ deckId }: { deckId: string }) {
             <button type="button" className="pill" onClick={() => setEditing(true)} title="编辑 (E)">编辑</button>
             <FixButton note={note} cardType={split.listen ? 'listen' : card.type} />
           </div>
-          <div className={`review-card k-${task.key}`} key={card.id} data-lookup-source={note.lemma || undefined} data-no-lookup={revealed ? undefined : ''}>
+          <div className={`review-card k-${task.key}${split.masked ? ' is-masked' : ''}`} key={card.id} data-lookup-source={note.lemma || undefined} data-no-lookup={revealed ? undefined : ''}>
             <TaskBand t={task}>
               {card.type === 'recognition' && !note.sentence && <span className="badge">待补句子</span>}
               {note.tags.map((t) => <span key={t} className="badge is-theme">{t}</span>)}
             </TaskBand>
             <div className="question">
-              {split.listen
+              {split.masked
                 ? <span className="muted">（只有声音）</span>
                 : <span>{!split.question.text ? <i className="muted">（{split.question.label}为空）</i> : split.question.lang === s.sourceLang ? <Fr>{split.question.text}</Fr> : split.question.text}</span>}
               <SpeakBtn text={split.question.speakText} lang={split.question.lang} size={20} />
@@ -431,8 +435,8 @@ export function ReviewPage({ deckId }: { deckId: string }) {
               <input className="type-in" value={typed} placeholder={card.type === 'frame' ? '先写出句框（可选，要填的位置写 ⬚ 或随便填），回车显示答案' : '先写出作者断言什么（可选，中文法语都行），回车显示答案'} onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); setRevealed(true); (e.target as HTMLInputElement).blur(); } }} />
             )}
-            {!revealed && split.listen && split.answers[0]?.text && (
-              // 听力卡：遮住的就是翻面后那行答案本身（同样的字号和样式），悬停露出上下文、点一下全部露出；翻面后原地揭开
+            {!revealed && split.masked && split.answers[0]?.text && (
+              // 听力卡、认读遮字：遮住的就是翻面后那行答案本身（同样的字号和样式），悬停露出上下文、点一下全部露出；翻面后原地揭开
               <div className={`answer listen-mask peek-${peek}`}>
                 <div className="a1" role="button" tabIndex={0} aria-label="遮住的答案：悬停看上下文，点一下或按 H 全部显示"
                   onMouseEnter={() => { window.clearTimeout(peekTimer.current); peekTimer.current = window.setTimeout(() => setPeek((p) => (p === 0 ? 1 : p)), 250); }}
@@ -440,7 +444,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
                   onClick={() => setPeek((p) => (p === 2 ? 2 : ((p + 1) as 1 | 2)))}>
                   <span><Fr>{split.answers[0].text}</Fr></span>
                 </div>
-                <div className="listen-peek">{peek === 0 ? '听不出来时：悬停看上下文，点一下（H）看全部' : peek === 1 ? '看了上下文 · 要听的部分还遮着' : '已看全部文字'}</div>
+                <div className="listen-peek">{peek === 0 ? '听不出来时：悬停看上下文，点一下（H）看全部' : peek === 1 ? '看了上下文 · 要听的部分还遮着' : split.listen ? '已看全部文字' : '已看全部文字 · 看懂了照常评分'}</div>
               </div>
             )}
             {!revealed ? (

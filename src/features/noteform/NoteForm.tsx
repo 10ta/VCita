@@ -348,7 +348,7 @@ export function NoteForm({ d, setD, s, labels, mode, note, groupMates = [], onSu
             <div className="nf-type is-on is-fixed"><b>✓ 辨析</b><small>跟着易混组走：和 {groupMates.map((n) => n.lemma).join(' / ') || '（组里其他笔记已删除）'} 比，用上面的例句</small></div>
           )}
         </div>
-        <p className="muted small">听力卡是认读卡的听力版：复习页右上的「听力卡」开关决定出不出。</p>
+        <p className="muted small">听力卡是认读卡的听力版：复习页右上的「听力卡」开关决定出不出；旁边的「认读遮字」让其余认读卡也先听后看，仍按认读评分。</p>
         <QualityIssues issues={[
           ...errs.issues.filter((x) => x.level === 'block' && ALLOWABLE.has(x.rule)),
           ...checkNote({ ...draftNote, qcAllow: d.qcAllow }, { level: levels ? (w) => levels.get(w) : undefined, lemmas: lemmatize, promptIndex }).filter((x) => x.level === 'warn'),
@@ -459,7 +459,7 @@ function Previews({ note, s, labels, mates, ok }: { note: Note; s: Settings; lab
   const [variant, setVariant] = useState(0);
   const cur = types.find(([t]) => t === tab)?.[0] ?? types[0]?.[0];
   if (!cur || !ok) return null;
-  const v = cardView(cur, note, s, labels, variant, false, [note, ...mates]);
+  const v = cardView(cur, note, s, labels, variant, 'text', [note, ...mates]);
   return (
     <div className="nf-preview">
       <div className="row">
