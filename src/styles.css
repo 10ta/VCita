@@ -750,3 +750,68 @@ textarea.weights { width: 100%; font-family: var(--mono); font-size: 12px; }
 .journal-targets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
 .journal-text { width: 100%; font-size: 15px; line-height: 1.7; padding: 10px 12px; }
 .journal-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+
+/* ---------- 手机版式：顶部三行（状态 / 导航 / 操作，放不下的左右拖），主按钮固定在底部。宽度和 ui/hooks.ts 的 useNarrow 一致 ---------- */
+@media (max-width: 560px) {
+  .app { padding: 0 12px 40px; }
+  .app:has(.act-bar) { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  main { padding-top: 10px; }
+  main:has(> .review) { padding-top: 0; }
+
+  /* 第一行：牌组 · 计数 · 更新 / 同步。只有牌组名可以被压短 */
+  .top { flex-wrap: nowrap; gap: 8px; height: 44px; padding: 0; border-bottom: 0; white-space: nowrap; }
+  .top:has(.deck-select) .brand { display: none; }
+  .deck-select { flex: 0 1 auto; text-overflow: ellipsis; padding: 5px 8px; }
+  .top-slot { flex: 1 0 auto; display: flex; justify-content: center; }
+  .top .counts { margin: 0; gap: 10px; font-size: 15px; font-weight: 600; }
+  .top .counts button.c-new { padding: 8px 4px; margin: -8px -4px; }
+  .sync-badge, .update-badge, .help-btn { flex: none; }
+  .sync-badge { font-size: 12px; padding: 5px 9px; border-radius: 14px; }
+  .update-badge { font-size: 12px; padding: 4px 9px; }
+  .help-btn { width: 30px; height: 30px; }
+
+  /* 第二行：七个页面 */
+  .nav, .scroll-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin: 0 -12px; padding: 0 12px; }
+  .nav::-webkit-scrollbar, .scroll-row::-webkit-scrollbar { display: none; }
+  .nav { gap: 0; justify-content: space-between; height: 40px; }
+  .nav a { flex: none; gap: 4px; padding: 0 8px; font-family: var(--sans); font-size: 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+  .nav a[aria-current='page'] { background: none; border-bottom-color: var(--accent); font-weight: 600; }
+
+  /* 第三行：这张卡的操作在前，声音设置在后 */
+  .scroll-row { display: flex; align-items: center; gap: 6px; }
+  .scroll-row > * { flex: none; }
+  .scroll-row[data-more='right'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+  .scroll-row[data-more='left'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+  .scroll-row[data-more='both'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+  .review-strip { height: 46px; }
+  .review-strip .pill, .review-strip .audio-ctl button, .review-strip .voice-pick select { font-family: var(--sans); font-size: 13px; padding: 6px 12px; }
+  .review-strip .voice-pick { margin-left: 0; }
+  .strip-sep { width: 1px; height: 18px; background: #3a3a42; }
+
+  /* 入场动画带 transform，会让里面 fixed 的底栏先跟着页面走再跳到底部 */
+  .page.review { animation: none; }
+  /* 卡片：任务条不要底色、压成一行 */
+  .review-card { padding: 12px 14px 16px; border-radius: 14px; }
+  .task-band { margin: 0; padding: 0; background: none; font-size: 13px; }
+  .task-band .task-text { flex: 1 0 auto; max-width: 100%; }
+  .task-band + .question { margin-top: 12px; }
+  .question { font-size: 26px; }
+  .type-in.is-prod { padding: 10px 12px; }
+
+  /* 底部固定：显示答案 / 评分。放在卡片里，换卡时一起换 */
+  .act-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
+  .act-bar .show-btn, .act-bar .grades { margin-top: 0; }
+  .act-bar .grades { grid-template-columns: repeat(4, 1fr); }
+  .act-bar .grade { min-height: 48px; justify-content: center; }
+  .app:has(.act-bar) .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+  .fix-menu.is-sheet { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 70; width: auto; max-height: 70vh; overflow-y: auto; gap: 8px; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; border-width: 1px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .6); }
+  .fix-menu.is-sheet .pill { font-size: 13px; padding: 7px 12px; }
+
+  /* 背面没内容的分区不占位置 */
+  .zone.is-empty, .z-grid:not(:has(> .zone:not(.is-empty))) { display: none; }
+}
+/* 没有实体键盘的设备不显示键盘提示 */
+@media (hover: none) and (pointer: coarse) {
+  .keys-list, .type-in-tip, .show-btn kbd, .grade kbd, .hint-btn kbd { display: none; }
+}

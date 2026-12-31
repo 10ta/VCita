@@ -1,9 +1,11 @@
 // 复习页的小部件：评分按钮、作答对照、词频、我写过、待修、任务条、新卡说明（从 ReviewPage 拆出来）
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { fixItems } from '../../quality/rules';
 import { updateNote } from '../../db/actions';
 import type { Rating } from '../../srs/scheduler';
 import { toast } from '../../ui/toast';
+import { useNarrow } from '../../ui/hooks';
 import { TYPE_LABEL } from '../CardFace';
 import { Fr } from '../FrText';
 import { diffWords, pickReference, summarize, type DiffOp } from '../../lib/diff';
@@ -132,11 +134,13 @@ export function FixButton({ note, cardType }: { note: Note; cardType: string }) 
   const [open, setOpen] = useState(false);
   const [other, setOther] = useState('');
   useEffect(() => { setOpen(false); setOther(''); }, [note.id]);
-  // 点菜单外面关掉
+  const narrow = useNarrow();
+  // 点菜单外面关掉（手机上菜单在 body 里，不在 wrap 里，单独判断）
   const wrap = useRef<HTMLSpanElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('pointerdown', down);
     return () => window.removeEventListener('pointerdown', down);
   }, [open]);
@@ -155,39 +159,41 @@ export function FixButton({ note, cardType }: { note: Note; cardType: string }) 
     void save([...items, line], `已标为待修：${r}（词库 → 待修）`);
     setOther('');
   };
+  const sheet = (
+    <div className={`fix-menu${narrow ? ' is-sheet' : ''}`} role="menu" ref={menu}>
+      {items.length > 0 && (
+        <ul className="fix-list">
+          {items.map((x) => (
+            <li key={x}>{x}<button type="button" className="icon" aria-label={`删除：${x}`} title="删掉这一条" onClick={() => void save(items.filter((y) => y !== x), '已删除一条')}>×</button></li>
+          ))}
+        </ul>
+      )}
+      {FIX_REASONS.map((r) => {
+        const on = items.includes(lineOf(r));
+        return <button key={r} type="button" className={`pill${on ? ' is-on' : ''}`} role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(r)}>{on ? '✓ ' : ''}{r}</button>;
+      })}
+      <input value={other} placeholder="其他（写具体些），回车" onChange={(e) => setOther(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); toggle(other); } if (e.key === 'Escape') setOpen(false); }} />
+    </div>
+  );
   return (
     <span className="fix-wrap" ref={wrap}>
       <button type="button" className={`pill${items.length ? ' is-on' : ''}`} onClick={() => setOpen((o) => !o)}
         title={items.length ? `待修：${items.join('；')}` : '这张卡有问题：一键记下，词库「待修」里集中改'}>⚑ {items.length ? `待修 ${items.length}` : '待修'}</button>
-      {open && (
-        <div className="fix-menu" role="menu">
-          {items.length > 0 && (
-            <ul className="fix-list">
-              {items.map((x) => (
-                <li key={x}>{x}<button type="button" className="icon" aria-label={`删除：${x}`} title="删掉这一条" onClick={() => void save(items.filter((y) => y !== x), '已删除一条')}>×</button></li>
-              ))}
-            </ul>
-          )}
-          {FIX_REASONS.map((r) => {
-            const on = items.includes(lineOf(r));
-            return <button key={r} type="button" className={`pill${on ? ' is-on' : ''}`} role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(r)}>{on ? '✓ ' : ''}{r}</button>;
-          })}
-          <input value={other} placeholder="其他（写具体些），回车" onChange={(e) => setOther(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); toggle(other); } if (e.key === 'Escape') setOpen(false); }} />
-        </div>
-      )}
+      {/* 手机上操作行可以拖动，菜单放在里面会被裁掉：改成从底部弹出 */}
+      {open && (narrow ? createPortal(sheet, document.body) : sheet)}
     </span>
   );
 }
 
 /** 卡片顶部的任务条：一眼看出这张卡要你做什么（颜色 + 图标 + 动词 + 一句问题），按钮文字也跟着变 */
-interface Task { key: string; tone: 'blue' | 'orange' | 'green' | 'purple' | 'grey'; icon: keyof typeof TASK_ICON; verb: string; ask: string; show: string }
+interface Task { key: string; tone: 'blue' | 'orange' | 'green' | 'purple' | 'grey'; icon: keyof typeof TASK_ICON; verb: string; ask: string; /** 手机上任务条只有一行，说明长的用短句 */ askShort?: string; show: string }
 export const TASKS: Record<string, Task> = {
   recognition: { key: 'recognition', tone: 'blue', icon: 'eye', verb: '看懂', ask: '高亮部分是什么意思？', show: '显示意思' },
   recognitionMasked: { key: 'recognition', tone: 'blue', icon: 'eye', verb: '看懂', ask: '先听，听不出再看文字', show: '显示意思' },
   listen: { key: 'listen', tone: 'blue', icon: 'ear', verb: '听懂', ask: '只听声音，听懂了再翻面', show: '显示原文' },
-  production: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '用更地道的说法换掉高亮部分', show: '对答案' },
-  productionScene: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '先在脑子里看到这个场景，再用法语说出整句', show: '对答案' },
+  production: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '用更地道的说法换掉高亮部分', askShort: '换掉高亮部分', show: '对答案' },
+  productionScene: { key: 'production', tone: 'orange', icon: 'pen', verb: '说出来', ask: '先在脑子里看到这个场景，再用法语说出整句', askShort: '想着场景说整句', show: '对答案' },
   cloze: { key: 'cloze', tone: 'green', icon: 'blank', verb: '填空', ask: '横线处填什么？', show: '显示答案' },
   contrast: { key: 'contrast', tone: 'purple', icon: 'split', verb: '选词', ask: '组里哪个词放进横线才对？', show: '显示答案' },
   frame: { key: 'frame', tone: 'grey', icon: 'pen', verb: '写句框', ask: '按功能写出整句骨架', show: '显示答案' },
@@ -203,10 +209,11 @@ const TASK_ICON = {
 };
 /** 右侧放主题标签（GÉNÉRAL 等），不再单独占一行 */
 export function TaskBand({ t, children }: { t: Task; children?: ReactNode }) {
+  const narrow = useNarrow();
   return (
     <div className={`task-band tone-${t.tone}`}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TASK_ICON[t.icon]}</svg>
-      <span className="task-text"><b>{t.verb}</b><span className="ask"> · {t.ask}</span></span>
+      <span className="task-text"><b>{t.verb}</b><span className="ask"> · {(narrow && t.askShort) || t.ask}</span></span>
       <span className="task-tags">{children}</span>
     </div>
   );

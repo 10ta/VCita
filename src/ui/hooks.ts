@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /** 每 intervalMs 刷新一次的当前时间 */
 export function useNow(intervalMs: number): [number, () => void] {
@@ -8,6 +8,17 @@ export function useNow(intervalMs: number): [number, () => void] {
     return () => window.clearInterval(id);
   }, [intervalMs]);
   return [now, () => setNow(Date.now())];
+}
+
+/** 手机宽度：和 styles.css 里的 @media (max-width: 560px) 是同一条线，改的时候一起改 */
+const NARROW = '(max-width: 560px)';
+const narrowQuery = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null);
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (cb) => { const m = narrowQuery(); m?.addEventListener('change', cb); return () => m?.removeEventListener('change', cb); },
+    () => narrowQuery()?.matches ?? false,
+    () => false,
+  );
 }
 
 /**

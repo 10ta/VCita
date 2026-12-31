@@ -1,13 +1,15 @@
 import { useEffect } from 'react';
 import { getSyncConfig, syncNow, useChangeTick, usePendingFiles, useSyncConfig, useSyncState, useSyncStatus } from './engine';
 import { fromIso } from '../lib/time';
+import { useNarrow } from '../ui/hooks';
 
-/** 侧边栏底部的同步状态 */
+/** 顶栏的同步状态；手机上文字缩短，和牌组、计数排在同一行 */
 export function SyncBadge() {
   const cfg = useSyncConfig();
   const status = useSyncStatus();
   const pending = usePendingFiles();
   const state = useSyncState();
+  const narrow = useNarrow();
   if (cfg === undefined) return null;
   if (!cfg) {
     return (
@@ -16,23 +18,23 @@ export function SyncBadge() {
       </a>
     );
   }
-  if (status.phase === 'syncing') return <span className="sync-badge is-busy">正在同步…</span>;
+  if (status.phase === 'syncing') return <span className="sync-badge is-busy">{narrow ? '同步中…' : '正在同步…'}</span>;
   if (status.phase === 'error')
     return (
       <a className="sync-badge is-error" href="#/settings" title={status.message}>
-        同步失败，查看原因
+        {narrow ? '同步失败' : '同步失败，查看原因'}
       </a>
     );
   if (pending)
     return (
-      <button type="button" className="sync-badge is-pending" onClick={() => void syncNow().catch(() => undefined)}>
-        {pending} 个文件待同步
+      <button type="button" className="sync-badge is-pending" onClick={() => void syncNow().catch(() => undefined)} title={`${pending} 个文件待同步，点击立即同步`}>
+        {narrow ? `${pending} 待同步` : `${pending} 个文件待同步`}
       </button>
     );
   const t = state?.lastSyncAt ? new Date(fromIso(state.lastSyncAt)) : null;
   return (
     <button type="button" className="sync-badge is-ok" onClick={() => void syncNow().catch(() => undefined)} title="点击立即同步">
-      {t ? `${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 已同步` : '尚未同步'}
+      {t ? (narrow ? `✓ ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : `${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 已同步`) : '尚未同步'}
     </button>
   );
 }

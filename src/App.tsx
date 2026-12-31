@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useDecks, useOnboarded } from './db/hooks';
 import { ensureDeck } from './db/actions';
 import { useSyncConfig } from './sync/engine';
 import { useDeckQueue } from './features/review/useDeckQueue';
 import { usePrefs, setPrefs } from './ui/prefs';
-import { useHotkeys, useNow } from './ui/hooks';
+import { useHotkeys, useNarrow, useNow } from './ui/hooks';
 import { Toaster } from './ui/toast';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { AutoSync, SyncBadge } from './sync/SyncBadge';
@@ -67,6 +67,10 @@ export function App() {
   const prefs = usePrefs();
   const [now] = useNow(60_000);
   const [help, setHelp] = useState(false);
+  const narrow = useNarrow();
+  /** 手机：复习页把计数放进顶栏这一格（ReviewPage 用 portal 渲染进来） */
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
+  const nav = useRef<HTMLElement>(null);
 
   const deckId = decks?.find((d) => d.id === prefs.deckId)?.id ?? decks?.[0]?.id ?? null;
 
@@ -76,6 +80,15 @@ export function App() {
   useEffect(() => {
     document.title = `${NAV.find((n) => n.key === route)?.label ?? ''} · VCita`;
   }, [route]);
+
+  // 手机上导航是可拖动的一行：当前页的标签没露全时拖到露出来
+  useEffect(() => {
+    const el = nav.current;
+    const on = el?.querySelector<HTMLElement>('[aria-current]');
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+    const a = on.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (a.left < b.left || a.right > b.right) el.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+  }, [route, narrow, onboarded]);
 
   // 鼠标点按钮时不让按钮拿到焦点，之后按空格就不会误触这个按钮
   useEffect(() => {
@@ -108,16 +121,17 @@ export function App() {
             {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         )}
-        <span className="grow" />
+        {narrow ? <span className="top-slot" ref={setTopSlot} /> : <span className="grow" />}
         <UpdateBadge />
         <ErrorBoundary area="同步状态"><SyncBadge /></ErrorBoundary>
-        <button type="button" className="help-btn" onClick={() => setHelp(true)} title="说明 (?)">?</button>
+        {/* 手机复习页：说明放在操作行最后，这一行留给计数 */}
+        {!(narrow && route === 'review' && deckId) && <button type="button" className="help-btn" onClick={() => setHelp(true)} title="说明 (?)">?</button>}
       </header>
-      <nav className="nav" aria-label="主导航">
+      <nav className="nav" aria-label="主导航" ref={nav}>
         {NAV.map((n) => (
           <a key={n.key} href={`#/${n.key}`} aria-current={route === n.key ? 'page' : undefined}>
             {n.label}
-            {n.key === 'review' && todo > 0 && <span className="nav-count">{todo}</span>}
+            {n.key === 'review' && todo > 0 && !(narrow && route === 'review') && <span className="nav-count">{todo}</span>}
           </a>
         ))}
       </nav>
@@ -128,7 +142,7 @@ export function App() {
         <ErrorBoundary key={route} area="页面">
           <Suspense fallback={null}>
           {route === 'settings' ? <SettingsPage /> : !deckId ? <NoDeck />
-            : route === 'review' ? <ReviewPage deckId={deckId} />
+            : route === 'review' ? <ReviewPage deckId={deckId} topSlot={topSlot} onHelp={() => setHelp(true)} />
             : route === 'library' ? <LibraryPage deckId={deckId} />
             : route === 'add' ? <AddPage deckId={deckId} />
             : route === 'frames' ? <FramesPage deckId={deckId} />

@@ -2,6 +2,7 @@
 // 页面打开时、每 30 分钟、切回这个标签页时（最多 5 分钟一次）取一次 version.json（不走缓存），和页面自己的构建编号对比。
 // 开发模式（没有 version.json）什么也不做。复习进度都在本机数据库里，刷新不会丢
 import { useEffect, useState } from 'react';
+import { useNarrow } from './hooks';
 
 const EVERY = 30 * 60_000;
 const MIN_GAP = 5 * 60_000;
@@ -18,6 +19,7 @@ export async function deployedBuild(fetcher: typeof fetch = fetch): Promise<stri
 
 export function UpdateBadge() {
   const [fresh, setFresh] = useState(false);
+  const narrow = useNarrow();
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     let last = 0;
@@ -37,7 +39,7 @@ export function UpdateBadge() {
   if (!fresh) return null;
   return (
     <button type="button" className="update-badge" title="已经部署了新版本，点一下刷新（复习进度不会丢）" onClick={() => location.reload()}>
-      有新版本 · 更新
+      {narrow ? '更新' : '有新版本 · 更新'}
     </button>
   );
 }

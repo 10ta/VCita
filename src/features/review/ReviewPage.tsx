@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useCardMemory, useCards, useDeckSettings, useNotes, useTodayLogs } from '../../db/hooks';
 import { answerCard, bumpUsed, setSuspended, undoAnswer, type AnswerResult } from '../../db/actions';
 import { newInfoText } from '../../srs/queue';
@@ -12,7 +13,8 @@ import { planSpeech, speak, stopSpeech, warmSpeech } from '../../lib/speech';
 import { clozeTargets } from '../../schema/validate';
 import { prefetchLookup } from '../Lookup';
 import { usePrefs, setPrefs } from '../../ui/prefs';
-import { useHotkeys, useNow } from '../../ui/hooks';
+import { useHotkeys, useNarrow, useNow } from '../../ui/hooks';
+import { ScrollRow } from '../../ui/ScrollRow';
 import { toast } from '../../ui/toast';
 import { langLabel } from '../../ui/langs';
 import { syncIfAuto } from '../../sync/engine';
@@ -42,7 +44,12 @@ const LISTEN_LABEL = { off: '关', core: '核心词', all: '全部' } as const;
 const LISTEN_NEXT = { off: 'core', core: 'all', all: 'off' } as const;
 
 
-export function ReviewPage({ deckId }: { deckId: string }) {
+/** 手机上「显示答案」和评分按钮在同一个位置：翻面后这么久内的点按不算评分，免得连点两下直接评了分 */
+const GRADE_GUARD_MS = 300;
+
+/** topSlot：手机顶栏里放计数的那一格（桌面为 null，计数照旧在卡片上方） */
+export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string; topSlot?: HTMLElement | null; onHelp?: () => void }) {
+  const narrow = useNarrow();
   const s = useDeckSettings(deckId);
   const cards = useCards();
   const notes = useNotes();
@@ -249,6 +256,8 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   }, [notes, cards, deckId]);
   // 产出卡输入框自动聚焦：只在有鼠标 / 触控板的设备上（手机上自动弹键盘太打扰）
   const finePointer = useMemo(() => { try { return window.matchMedia('(pointer: fine)').matches; } catch { return true; } }, []);
+  const revealedAt = useRef(0);
+  useEffect(() => { if (revealed) revealedAt.current = Date.now(); }, [revealed]);
   if (!s || !q) return null;
 
   // 自定义学习里，没到期的卡只练习不调度
@@ -316,28 +325,57 @@ export function ReviewPage({ deckId }: { deckId: string }) {
   const limitLine = `今日已学：新卡 ${q.done.newDone}/${s.newPerDay} · 复习 ${q.done.reviewDone}${s.reviewsPerDay ? `/${s.reviewsPerDay}` : ''}`
     + (q.reviewBacklog > 0 ? ` · 超出上限 ${q.reviewBacklog}` : '') + (flaggedCount ? ` · ⚑ 待修 ${flaggedCount} 条暂不出` : '') + ` · ${rollover} 换天`;
 
+  const audioCtl = (
+    <>
+      <span className="audio-ctl">
+        <button type="button" className={autoRead ? 'is-on' : ''} onClick={() => setPrefs({ autoRead: !autoRead })}
+          title="自动读法语：法语题面出题时读，中文题面 / 挖空翻面后读答案。中文、英文不自动读">
+          自动读：{autoRead ? '开' : '关'}
+        </button>
+        <button type="button" className={listenCards !== 'off' ? 'is-on' : ''} onClick={() => setPrefs({ listenCards: LISTEN_NEXT[listenCards] })}
+          title="听力卡：认读卡正面只放声音，闭眼听懂再翻面。核心词 → 全部 → 关。听力卡出题时总会读，和自动读无关">
+          听力卡：{LISTEN_LABEL[listenCards]}
+        </button>
+        <button type="button" className={prefs.maskRecognition && listenCards !== 'all' ? 'is-on' : ''} disabled={listenCards === 'all'}
+          onClick={() => setPrefs({ maskRecognition: !prefs.maskRecognition })}
+          title={listenCards === 'all' ? '听力卡选了「全部」，所有认读卡都已遮住文字' : '认读遮字：听力卡以外的认读卡也先遮住文字、只放声音，听不出来再看。仍按看没看懂评分，看了文字不扣分'}>
+          认读遮字：{prefs.maskRecognition ? '开' : '关'}
+        </button>
+      </span>
+      {/* 学习语言的发音声音：改了立刻用新声音读这张卡 */}
+      <VoicePicker lang={s.sourceLang} compact sample={split ? speakables(split).find((t) => t.lang === s.sourceLang)?.text : undefined} />
+    </>
+  );
+  const counts = (
+    <div className="counts">
+      <span className="c-learn" title={`学习中 / 重学：${rollover} 换天之前到期的（之后到期的算下一个学习日）`}>{q.counts.learning}</span>
+      <span className="c-review" title={`今天到期的复习（${rollover} 换天）`}>{q.counts.review}</span>
+      <button type="button" className="c-new" title={`${newInfoText(q.newInfo).join('\n')}\n（点一下看说明）`} onClick={() => setShowWhy((v) => !v)}>{q.counts.new}</button>
+    </div>
+  );
+  // 换卡的空档里（card 为空）按钮留在原位、变灰：手机上这一行的拖动位置才不会丢
+  const undoBtn = <button type="button" className="pill" disabled={!undoCount} onClick={() => void doUndo()} title="撤销 (U)">↶ 撤销</button>;
+  const editBtn = <button type="button" className="pill" disabled={!card} onClick={() => setEditing(true)} title="编辑 (E)">编辑</button>;
+  const fixBtn = note && card && split ? <FixButton note={note} cardType={split.listen ? 'listen' : card.type} /> : <button type="button" className="pill" disabled>⚑ 待修</button>;
+  const skipBtns = (
+    <>
+      <button type="button" className="pill" disabled={!card} onClick={skip} title="跳过 (S)">跳过</button>
+      <button type="button" className="pill" disabled={!card} onClick={() => void suspend()} title="暂停 (P)">暂停</button>
+    </>
+  );
+  const studying = custom ? !!customNext || !!card : !!card || pending || !!nextId;
+
   return (
     <div className="page review">
-      <div className="toolbar">
-        <span className="grow" />
-        <span className="audio-ctl">
-          <button type="button" className={autoRead ? 'is-on' : ''} onClick={() => setPrefs({ autoRead: !autoRead })}
-            title="自动读法语：法语题面出题时读，中文题面 / 挖空翻面后读答案。中文、英文不自动读">
-            自动读：{autoRead ? '开' : '关'}
-          </button>
-          <button type="button" className={listenCards !== 'off' ? 'is-on' : ''} onClick={() => setPrefs({ listenCards: LISTEN_NEXT[listenCards] })}
-            title="听力卡：认读卡正面只放声音，闭眼听懂再翻面。核心词 → 全部 → 关。听力卡出题时总会读，和自动读无关">
-            听力卡：{LISTEN_LABEL[listenCards]}
-          </button>
-          <button type="button" className={prefs.maskRecognition && listenCards !== 'all' ? 'is-on' : ''} disabled={listenCards === 'all'}
-            onClick={() => setPrefs({ maskRecognition: !prefs.maskRecognition })}
-            title={listenCards === 'all' ? '听力卡选了「全部」，所有认读卡都已遮住文字' : '认读遮字：听力卡以外的认读卡也先遮住文字、只放声音，听不出来再看。仍按看没看懂评分，看了文字不扣分'}>
-            认读遮字：{prefs.maskRecognition ? '开' : '关'}
-          </button>
-        </span>
-        {/* 学习语言的发音声音：改了立刻用新声音读这张卡 */}
-        <VoicePicker lang={s.sourceLang} compact sample={split ? speakables(split).find((t) => t.lang === s.sourceLang)?.text : undefined} />
-      </div>
+      {narrow ? (
+        <ScrollRow className="review-strip">
+          {studying && <>{undoBtn}{editBtn}{fixBtn}{skipBtns}<span className="strip-sep" aria-hidden="true" /></>}
+          {audioCtl}
+          {onHelp && <button type="button" className="pill" onClick={onHelp}>? 说明</button>}
+        </ScrollRow>
+      ) : (
+        <div className="toolbar"><span className="grow" />{audioCtl}</div>
+      )}
       {custom ? (
         <div className="custom-bar">
           <b>自定义学习</b><span>{custom.label}</span>
@@ -346,13 +384,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
           <span className="muted small" title="到期的卡照常调度并记录；没到期的卡和新卡只练习，不影响复习安排">到期的卡照常调度，其余只练习</span>
           <button type="button" className="pill" onClick={() => { endCustom(); setCurrentId(null); undo.current = []; setUndoCount(0); }}>结束</button>
         </div>
-      ) : (
-        <div className="counts">
-          <span className="c-learn" title={`学习中 / 重学：${rollover} 换天之前到期的（之后到期的算下一个学习日）`}>{q.counts.learning}</span>
-          <span className="c-review" title={`今天到期的复习（${rollover} 换天）`}>{q.counts.review}</span>
-          <button type="button" className="c-new" title={`${newInfoText(q.newInfo).join('\n')}\n（点一下看说明）`} onClick={() => setShowWhy((v) => !v)}>{q.counts.new}</button>
-        </div>
-      )}
+      ) : narrow ? topSlot && createPortal(counts, topSlot) : counts}
       {!custom && showWhy && <NewWhy lines={newInfoText(q.newInfo)} onClose={() => setShowWhy(false)} />}
 
       {custom && !customNext ? (
@@ -384,13 +416,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
         </div>
       ) : (
         <>
-          <div className="review-nav">
-            <button type="button" className="pill" disabled={!undoCount} onClick={() => void doUndo()} title="撤销 (U)">↶ 撤销</button>
-            <button type="button" className="pill" onClick={skip} title="跳过 (S)">跳过</button>
-            <button type="button" className="pill" onClick={() => void suspend()} title="暂停 (P)">暂停</button>
-            <button type="button" className="pill" onClick={() => setEditing(true)} title="编辑 (E)">编辑</button>
-            <FixButton note={note} cardType={split.listen ? 'listen' : card.type} />
-          </div>
+          {!narrow && <div className="review-nav">{undoBtn}{skipBtns}{editBtn}{fixBtn}</div>}
           <div className={`review-card k-${task.key}${split.masked ? ' is-masked' : ''}`} key={card.id} data-lookup-source={note.lemma || undefined} data-no-lookup={revealed ? undefined : ''}>
             <TaskBand t={task}>
               {card.type === 'recognition' && !note.sentence && <span className="badge">待补句子</span>}
@@ -430,7 +456,8 @@ export function ReviewPage({ deckId }: { deckId: string }) {
                 <span className="type-in-tip">Enter 对答案 · 空着按空格或 Enter 也行 · Esc 离开输入框后可用快捷键（H 提示）</span>
               </div>
             )}
-            <CardStats card={card} s={s} center mem={mem} />
+            {/* 手机上正面只留题目，记忆数据翻面后再看 */}
+            {(!narrow || revealed) && <CardStats card={card} s={s} center mem={mem} />}
             {(card.type === 'frame' || card.type === 'paraphrase') && !revealed && (
               <input className="type-in" value={typed} placeholder={card.type === 'frame' ? '先写出句框（可选，要填的位置写 ⬚ 或随便填），回车显示答案' : '先写出作者断言什么（可选，中文法语都行），回车显示答案'} onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); setRevealed(true); (e.target as HTMLInputElement).blur(); } }} />
@@ -448,7 +475,7 @@ export function ReviewPage({ deckId }: { deckId: string }) {
               </div>
             )}
             {!revealed ? (
-              <button type="button" className="show-btn" onClick={() => setRevealed(true)}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button>
+              <div className="act-bar"><button type="button" className="show-btn" onClick={() => setRevealed(true)}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button></div>
             ) : (
               <>
                 <div className="answer">
@@ -484,19 +511,19 @@ export function ReviewPage({ deckId }: { deckId: string }) {
                   })()}
                   {notes && <Related note={note} notes={notes} onEdit={() => setEditing(true)} />}
                 </div>
-                <div className="grades">
+                <div className="act-bar"><div className="grades">
                   {RATINGS.map(({ r, label, cls }) => (
                     <GradeButton key={r} cls={cls} label={label} r={r}
                       when={!scheduled || s?.gradeIntervals ? btnNote(r) : ''}
                       tip={[gradeCrit(r), scheduled && !s?.gradeIntervals && btnNote(r) ? `下次：${btnNote(r)}` : ''].filter(Boolean).join(' · ')}
-                      onPick={() => void answer(r)} />
+                      onPick={() => { if (!narrow || Date.now() - revealedAt.current > GRADE_GUARD_MS) void answer(r); }} />
                   ))}
-                </div>
+                </div></div>
               </>
             )}
           </div>
           <p className="keys muted small">
-            <kbd>空格</kbd> 显示答案 / 良好　<kbd>1</kbd>–<kbd>4</kbd> 评分　<kbd>U</kbd> 撤销　<kbd>S</kbd> 跳过　<kbd>P</kbd> 暂停　<kbd>E</kbd> 编辑　<kbd>L</kbd> 词库　<kbd>H</kbd> 提示　<kbd>R</kbd> 重听<br />{limitLine}
+            <span className="keys-list"><kbd>空格</kbd> 显示答案 / 良好　<kbd>1</kbd>–<kbd>4</kbd> 评分　<kbd>U</kbd> 撤销　<kbd>S</kbd> 跳过　<kbd>P</kbd> 暂停　<kbd>E</kbd> 编辑　<kbd>L</kbd> 词库　<kbd>H</kbd> 提示　<kbd>R</kbd> 重听<br /></span>{limitLine}
           </p>
         </>
       )}
