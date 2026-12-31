@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/db/db';
 import { addNote, bumpUsed, clearAllLocalData, updateNote } from '../src/db/actions';
-import { noteErrors, defaultCardTypes } from '../src/schema/validate';
+import { noteErrors } from '../src/schema/validate';
 import { parseImportLines } from '../src/io/lines';
 import { computeStats } from '../src/srs/stats';
 import type { Card, ReviewLog } from '../src/schema';
@@ -18,7 +18,6 @@ describe('卡型', () => {
     expect(noteErrors({ ...base, sentence: 'perdu leurs repères' })).toContain('例句里要用 {{…}} 标出考查的部分');
     expect(noteErrors({ ...base, sentence: 'leurs {{repères}}', cardTypes: ['cloze'] })).toEqual([]);
     expect(noteErrors({ ...base, lemma: 'x', cardTypes: ['production'] })).toContain('产出卡需要"法语题面"（或"中文意图"）和"法语答案"');
-    expect(defaultCardTypes('core')).toEqual(['recognition', 'production']);
   });
 
   it('加上产出卡 → 新建一张；去掉 → 墓碑；再加回来 → 恢复原来那张，进度保留', async () => {

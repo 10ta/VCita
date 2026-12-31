@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { ROOTS, ROOT_LABEL, THEMES, TRAPS, TRAP_LABEL, noteOrigin, type Note, type NoteOrigin, type Paraphrase, type Theme } from '../schema';
-import { defaultCardTypes, hasCloze, noteErrors, promptErrors } from '../schema/validate';
+import { hasCloze, noteErrors, promptErrors } from '../schema/validate';
 import { bumpUsed, deleteNotes, leaveContrast, updateNote } from '../db/actions';
 import { useDeckSettings, useDecks, useNotes } from '../db/hooks';
 import { langLabel } from '../ui/langs';
@@ -200,7 +200,7 @@ function FrameEditor({ note, onClose }: { note: Note; onClose: () => void }) {
       footer={<><button type="button" className={`btn footer-left${confirmDel ? ' is-danger' : ' is-danger-ghost'}`} title="删除这条笔记和它的所有卡片" onClick={() => void remove()} onBlur={() => setConfirmDel(false)}>{confirmDel ? '再点一次确认删除' : '删除'}</button><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn is-primary" disabled={errors.length > 0} onClick={() => void save()}>保存</button></>}>
       <div className="row">
         <label className="field"><span className="field-label">层级</span>
-          <select value={f.layer} onChange={(e) => { const layer = e.target.value as Note['layer']; setF((x) => ({ ...x, layer, cardTypes: defaultCardTypes(layer) })); }}>
+          <select value={f.layer} onChange={(e) => set('layer', e.target.value as Note['layer'])}>
             <option value="mid">中频（认得就行）</option>
             <option value="core">核心（要用出来）</option>
           </select>
