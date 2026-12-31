@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCardMemory, useCards, useDeckSettings, useNotes, useTodayLogs } from '../../db/hooks';
 import { answerCard, bumpUsed, setSuspended, undoAnswer, type AnswerResult } from '../../db/actions';
@@ -47,8 +47,8 @@ const LISTEN_NEXT = { off: 'core', core: 'all', all: 'off' } as const;
 /** 手机上「显示答案」和评分按钮在同一个位置：翻面后这么久内的点按不算评分，免得连点两下直接评了分 */
 const GRADE_GUARD_MS = 300;
 
-/** topSlot：手机顶栏里放计数的那一格（桌面为 null，计数照旧在卡片上方） */
-export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string; topSlot?: HTMLElement | null; onHelp?: () => void }) {
+/** topSlot / barSlot：手机上放计数、放底部按钮的格子（桌面为 null，计数在卡片上方、按钮在卡片里） */
+export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: { deckId: string; topSlot?: HTMLElement | null; barSlot?: HTMLElement | null; onHelp?: () => void }) {
   const narrow = useNarrow();
   const s = useDeckSettings(deckId);
   const cards = useCards();
@@ -363,6 +363,7 @@ export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string;
       <button type="button" className="pill" disabled={!card} onClick={() => void suspend()} title="暂停 (P)">暂停</button>
     </>
   );
+  const bar = (el: ReactNode) => (narrow ? barSlot && createPortal(<div className="act-bar">{el}</div>, barSlot) : el);
   const studying = custom ? !!customNext || !!card : !!card || pending || !!nextId;
 
   return (
@@ -398,7 +399,7 @@ export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string;
         </div>
       ) : (!card && (pending || nextId)) ? (
         // 作答后到下一张出现之间（等数据库，通常不到半秒）：空卡片占位，不闪"这一轮完成了"
-        <div className="review-card is-wait" aria-busy="true" />
+        <><div className="review-card is-wait" aria-busy="true" />{narrow && bar(null)}</>
       ) : !card || !note || !split ? (
         <div className="empty">
           <div className="big-check">✓</div>
@@ -475,7 +476,7 @@ export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string;
               </div>
             )}
             {!revealed ? (
-              <div className="act-bar"><button type="button" className="show-btn" onClick={() => setRevealed(true)}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button></div>
+              bar(<button type="button" className="show-btn" onClick={() => setRevealed(true)}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button>)
             ) : (
               <>
                 <div className="answer">
@@ -511,14 +512,14 @@ export function ReviewPage({ deckId, topSlot = null, onHelp }: { deckId: string;
                   })()}
                   {notes && <Related note={note} notes={notes} onEdit={() => setEditing(true)} />}
                 </div>
-                <div className="act-bar"><div className="grades">
+                {bar(<div className="grades">
                   {RATINGS.map(({ r, label, cls }) => (
                     <GradeButton key={r} cls={cls} label={label} r={r}
                       when={!scheduled || s?.gradeIntervals ? btnNote(r) : ''}
                       tip={[gradeCrit(r), scheduled && !s?.gradeIntervals && btnNote(r) ? `下次：${btnNote(r)}` : ''].filter(Boolean).join(' · ')}
                       onPick={() => { if (!narrow || Date.now() - revealedAt.current > GRADE_GUARD_MS) void answer(r); }} />
                   ))}
-                </div></div>
+                </div>)}
               </>
             )}
           </div>

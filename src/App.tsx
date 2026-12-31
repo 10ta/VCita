@@ -70,6 +70,8 @@ export function App() {
   const narrow = useNarrow();
   /** 手机：复习页把计数放进顶栏这一格（ReviewPage 用 portal 渲染进来） */
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
+  /** 手机：复习页的「显示答案」/ 评分按钮放在滚动区下面的这一格 */
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const nav = useRef<HTMLElement>(null);
 
   const deckId = decks?.find((d) => d.id === prefs.deckId)?.id ?? decks?.[0]?.id ?? null;
@@ -111,9 +113,13 @@ export function App() {
   if (onboarded === undefined) return null;
   if (!onboarded && route !== 'settings') return <><Onboarding /><Toaster /></>;
 
+  const studyShell = narrow && route === 'review' && !!deckId;
   const todo = counts ? counts.learning + counts.review + counts.new : 0;
   return (
-    <div className="app">
+    // 手机复习页：整页不滚，只有 app-scroll 里滚，底部按钮是普通的一行。
+    // 用 position: fixed 的话，整页滚动会让浏览器地址栏收起、展开，可视高度一直变，按钮跟着抖
+    <div className={`app${studyShell ? ' is-shell' : ''}`}>
+      <div className="app-scroll">
       <header className="top">
         <a className="brand" href="#/review"><Logo />VCita</a>
         {decks && decks.length > 1 && (
@@ -125,7 +131,7 @@ export function App() {
         <UpdateBadge />
         <ErrorBoundary area="同步状态"><SyncBadge /></ErrorBoundary>
         {/* 手机复习页：说明放在操作行最后，这一行留给计数 */}
-        {!(narrow && route === 'review' && deckId) && <button type="button" className="help-btn" onClick={() => setHelp(true)} title="说明 (?)">?</button>}
+        {!studyShell && <button type="button" className="help-btn" onClick={() => setHelp(true)} title="说明 (?)">?</button>}
       </header>
       <nav className="nav" aria-label="主导航" ref={nav}>
         {NAV.map((n) => (
@@ -142,7 +148,7 @@ export function App() {
         <ErrorBoundary key={route} area="页面">
           <Suspense fallback={null}>
           {route === 'settings' ? <SettingsPage /> : !deckId ? <NoDeck />
-            : route === 'review' ? <ReviewPage deckId={deckId} topSlot={topSlot} onHelp={() => setHelp(true)} />
+            : route === 'review' ? <ReviewPage deckId={deckId} topSlot={topSlot} barSlot={barSlot} onHelp={() => setHelp(true)} />
             : route === 'library' ? <LibraryPage deckId={deckId} />
             : route === 'add' ? <AddPage deckId={deckId} />
             : route === 'frames' ? <FramesPage deckId={deckId} />
@@ -152,6 +158,8 @@ export function App() {
         </ErrorBoundary>
       </main>
       </FrProvider>
+      </div>
+      {studyShell && <div ref={setBarSlot} />}
       {help && <Suspense fallback={null}><Help onClose={() => setHelp(false)} /></Suspense>}
       <Toaster />
     </div>
