@@ -457,7 +457,7 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
                 <span className="type-in-tip">Enter 对答案 · 空着按空格或 Enter 也行 · Esc 离开输入框后可用快捷键（H 提示）</span>
               </div>
             )}
-            {/* 手机上正面只留题目，记忆数据翻面后再看 */}
+            {/* 手机上正面只留题目，记忆数据和「今日已学」翻面后再看 */}
             {(!narrow || revealed) && <CardStats card={card} s={s} center mem={mem} />}
             {(card.type === 'frame' || card.type === 'paraphrase') && !revealed && (
               <input className="type-in" value={typed} placeholder={card.type === 'frame' ? '先写出句框（可选，要填的位置写 ⬚ 或随便填），回车显示答案' : '先写出作者断言什么（可选，中文法语都行），回车显示答案'} onChange={(e) => setTyped(e.target.value)}
@@ -524,7 +524,7 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
             )}
           </div>
           <p className="keys muted small">
-            <span className="keys-list"><kbd>空格</kbd> 显示答案 / 良好　<kbd>1</kbd>–<kbd>4</kbd> 评分　<kbd>U</kbd> 撤销　<kbd>S</kbd> 跳过　<kbd>P</kbd> 暂停　<kbd>E</kbd> 编辑　<kbd>L</kbd> 词库　<kbd>H</kbd> 提示　<kbd>R</kbd> 重听<br /></span>{limitLine}
+            <span className="keys-list"><kbd>空格</kbd> 显示答案 / 良好　<kbd>1</kbd>–<kbd>4</kbd> 评分　<kbd>U</kbd> 撤销　<kbd>S</kbd> 跳过　<kbd>P</kbd> 暂停　<kbd>E</kbd> 编辑　<kbd>L</kbd> 词库　<kbd>H</kbd> 提示　<kbd>R</kbd> 重听<br /></span>{(!narrow || revealed) && limitLine}
           </p>
         </>
       )}
