@@ -8,3 +8,4 @@ data.json
 .vercel
 .wrangler
 .vite
+*.tsbuildinfo

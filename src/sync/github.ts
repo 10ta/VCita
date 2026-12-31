@@ -60,17 +60,6 @@ function explain(status: number, apiMessage: string): string {
   return `GitHub 返回 ${status}${apiMessage ? `：${apiMessage}` : ''}`;
 }
 
-export function utf8ToBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-export function base64ToUtf8(b64: string): string {
-  return new TextDecoder().decode(base64ToBytes(b64));
-}
-
 export function bytesToBase64(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

@@ -30,7 +30,6 @@ function set(next: CustomSession | null) {
 
 export const useCustom = () =>
   useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => cur);
-export const getCustom = () => cur;
 
 export function startCustom(label: string, cardIds: string[]) {
   set({ label, queue: [...cardIds], total: cardIds.length, done: 0 });
@@ -67,8 +66,4 @@ export function nextQueue(s: CustomSession, cardId: string, rating: 1 | 2 | 3 | 
 }
 export function answerCustom(cardId: string, rating: 1 | 2 | 3 | 4) {
   if (cur) set(nextQueue(cur, cardId, rating));
-}
-/** 卡被删除 / 暂停时从队列里拿掉 */
-export function dropCustom(cardId: string) {
-  if (cur && cur.queue.includes(cardId)) set({ ...cur, queue: cur.queue.filter((id) => id !== cardId), total: cur.total - 1 });
 }

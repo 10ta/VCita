@@ -120,21 +120,7 @@ export function replayMemory(
   return { ...memoryFromSm2(w, card.ease, ivl), day: last };
 }
 
-/** 按卡分组重放所有卡的记忆状态 */
-export function memoryMap(
-  w: readonly number[], cards: readonly Card[], logs: readonly ReviewLog[], dayStartHour: number,
-): Map<string, Memory> {
-  const by = new Map<string, ReviewLog[]>();
-  for (const l of logs) if (!l.deleted) (by.get(l.cardId) ?? by.set(l.cardId, []).get(l.cardId)!).push(l);
-  const out = new Map<string, Memory>();
-  for (const c of cards) {
-    const m = replayMemory(w, by.get(c.id) ?? [], c, dayStartHour);
-    if (m) out.set(c.id, m);
-  }
-  return out;
-}
-
-/** memoryMap 的缓存版：卡片和它的日志都没变的卡直接用上次的结果（词库页改一条笔记、作答一次只重放变了的卡） */
+/** 按卡分组重放所有卡的记忆状态，带缓存：卡片和它的日志都没变的卡直接用上次的结果（词库页改一条笔记、作答一次只重放变了的卡） */
 export interface MemoryCache { sig: string; byCard: Map<string, { key: string; mem: Memory | null }> }
 export const newMemoryCache = (): MemoryCache => ({ sig: '', byCard: new Map() });
 export function memoryMapCached(

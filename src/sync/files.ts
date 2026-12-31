@@ -14,7 +14,7 @@
 import { db } from '../db/db';
 import { getSettings, putSettingsRaw } from '../db/actions';
 import { CURRENT_SCHEMA_VERSION, parseCardsFile, parseClipsFile, parseEncountersFile, parseKnownFile, parseLogsFile, parseTextsFile, parseNotesFile, parseProfileFile, type Card, type Clip, type Deck, type Encounter, type Known, type Text, type Note, type ReviewLog, type Settings } from '../schema';
-import { mergeLww } from '../io/merge';
+import { mergeLww, type BulkTable } from '../io/merge';
 import { fromIso, monthOf } from '../lib/time';
 import { sha1Hex } from '../lib/sha1';
 
@@ -65,23 +65,13 @@ export async function gitBlobShaBytes(body: Uint8Array): Promise<string> {
 // 文件在仓库里是 <路径>.json.gz（体积约为原来的 1/10，经本站转发时也远低于 Vercel 4.5 MB 的单次上限）。
 // "本地改了没有 / 远端改了没有"仍按 JSON 文本的 SHA 判断：不同浏览器压缩出的字节可能不同，比文本才稳定
 export const GZ = '.gz';
-export async function gzipBytes(text: string): Promise<Uint8Array> {
-  const blob = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
-  return new Uint8Array(await blob.arrayBuffer());
-}
-export async function gunzipText(bytes: Uint8Array): Promise<string> {
-  return new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-}
-
 export const PROFILE_PATH = 'profile.json';
-const NOTES_RE = /^notes\/(\d{4}-\d{2})\.json$/;
-const CARDS_RE = /^cards\/(\d{4}-\d{2})\.json$/;
 const LOGS_RE = /^logs\/(\d{4}-\d{2})\/(\d{2})\.json$/;
-const CLIPS_RE = /^clips\/(\d{4}-\d{2})\.json$/;
-const TEXTS_RE = /^texts\/(\d{4}-\d{2})\.json$/;
-const ENC_RE = /^encounters\/(\d{4}-\d{2})\.json$/;
+/** 按创建月份分文件的表：<表名>/2026-09.json */
+const MONTHLY = ['notes', 'cards', 'clips', 'texts', 'encounters'] as const;
+const MONTHLY_RE = new RegExp(`^(${MONTHLY.join('|')})/\\d{4}-\\d{2}\\.json$`);
 const KNOWN_PATH = 'known.json';
-export const isOurFile = (rel: string) => rel === PROFILE_PATH || rel === KNOWN_PATH || NOTES_RE.test(rel) || CARDS_RE.test(rel) || LOGS_RE.test(rel) || CLIPS_RE.test(rel) || TEXTS_RE.test(rel) || ENC_RE.test(rel);
+export const isOurFile = (rel: string) => rel === PROFILE_PATH || rel === KNOWN_PATH || LOGS_RE.test(rel) || MONTHLY_RE.test(rel);
 
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const sorted = <T extends { createdAt?: string; ts?: string; id: string }>(list: T[], key: 'createdAt' | 'ts') =>
@@ -157,7 +147,7 @@ const sigOf = (list: Array<{ id: string; updatedAt: string }>) => {
   return s;
 };
 
-export const readLocalData = async (): Promise<LocalData> => {
+export const readLocalData = async (): Promise<Required<LocalData>> => {
   const [decks, notes, cards, logs, settings, clips, texts, encounters, known] = await Promise.all([
     db.decks.toArray(), db.notes.toArray(), db.cards.toArray(), db.logs.toArray(), getSettings(), db.clips.toArray(),
     db.texts.toArray(), db.encounters.toArray(), db.known.toArray(),
@@ -167,7 +157,8 @@ export const readLocalData = async (): Promise<LocalData> => {
 
 /** 把本地数据序列化成仓库文件（路径相对于数据目录），带 blob SHA */
 export async function localFiles(data?: LocalData): Promise<Map<string, LocalFile>> {
-  const { decks, notes, cards, logs, settings, clips = [], texts = [], encounters = [], known = [] } = data ?? (await readLocalData());
+  const d = data ?? (await readLocalData());
+  const { decks, logs, settings, known = [] } = d;
   const v = CURRENT_SCHEMA_VERSION;
   const out = new Map<string, LocalFile>();
   const saved = await loadPersisted();
@@ -194,18 +185,11 @@ export async function localFiles(data?: LocalData): Promise<Map<string, LocalFil
   // profile 很小，直接用内容当签名
   const profile = serialize({ schemaVersion: v, kind: 'profile', decks: [...decks].sort((a, b) => a.order - b.order || byId(a, b)), settings });
   await put(PROFILE_PATH, profile, () => JSON.parse(profile));
-  for (const [month, list] of [...group(notes, (n) => monthOf(n.createdAt))].sort())
-    await put(`notes/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'notes', month, notes: sorted(list, 'createdAt') }));
-  for (const [month, list] of [...group(cards, (c) => monthOf(c.createdAt))].sort())
-    await put(`cards/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'cards', month, cards: sorted(list, 'createdAt') }));
+  for (const kind of MONTHLY)
+    for (const [month, list] of [...group<Note | Card | Clip | Text | Encounter>(d[kind] ?? [], (x) => monthOf(x.createdAt))].sort())
+      await put(`${kind}/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind, month, [kind]: sorted(list, 'createdAt') }));
   for (const [day, list] of [...group(logs, (l) => l.day)].sort())
     await put(`logs/${day.slice(0, 7)}/${day.slice(8)}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'logs', day, logs: sorted(list, 'ts') }));
-  for (const [month, list] of [...group(clips, (c) => monthOf(c.createdAt))].sort())
-    await put(`clips/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'clips', month, clips: sorted(list, 'createdAt') }));
-  for (const [month, list] of [...group(texts, (t) => monthOf(t.createdAt))].sort())
-    await put(`texts/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'texts', month, texts: sorted(list, 'createdAt') }));
-  for (const [month, list] of [...group(encounters, (e) => monthOf(e.createdAt))].sort())
-    await put(`encounters/${month}.json`, sigOf(list), () => ({ schemaVersion: v, kind: 'encounters', month, encounters: sorted(list, 'createdAt') }));
   if (known.length) {
     const list = [...known].sort(byId);
     await put(KNOWN_PATH, sigOf(list), () => ({ schemaVersion: v, kind: 'known', known: list }));
@@ -221,7 +205,7 @@ export async function buildLocalFiles(): Promise<Map<string, string>> {
   return new Map([...(await localFiles())].map(([rel, f]) => [rel, f.text]));
 }
 
-/** 把远端文件按"较新者胜出"合并进本地 */
+const merge = <T extends { id: string; updatedAt: string }>(table: BulkTable<T> & { name: string }, rows: T[]) => db.transaction('rw', table.name, () => mergeLww(table, rows));
 /** 合并一个远端文件；返回涉及到的卡片 id（卡片文件、日志文件），供合并后修正卡片状态 */
 export async function applyRemoteFile(rel: string, text: string): Promise<string[]> {
   let raw: unknown;
@@ -237,29 +221,20 @@ export async function applyRemoteFile(rel: string, text: string): Promise<string
       const cur = await getSettings();
       if (fromIso(p.settings.updatedAt) > fromIso(cur.updatedAt)) await putSettingsRaw(p.settings);
     });
-  } else if (NOTES_RE.test(rel)) {
-    const f = parseNotesFile(raw);
-    await db.transaction('rw', db.notes, () => mergeLww(db.notes, f.notes));
-  } else if (CARDS_RE.test(rel)) {
-    const f = parseCardsFile(raw);
-    await db.transaction('rw', db.cards, () => mergeLww(db.cards, f.cards));
-    return f.cards.map((c) => c.id);
   } else if (LOGS_RE.test(rel)) {
-    const f = parseLogsFile(raw);
-    await db.transaction('rw', db.logs, () => mergeLww(db.logs, f.logs));
-    return f.logs.map((l) => l.cardId);
-  } else if (CLIPS_RE.test(rel)) {
-    const f = parseClipsFile(raw);
-    await db.transaction('rw', db.clips, () => mergeLww(db.clips, f.clips));
-  } else if (TEXTS_RE.test(rel)) {
-    const f = parseTextsFile(raw);
-    await db.transaction('rw', db.texts, () => mergeLww(db.texts, f.texts));
-  } else if (ENC_RE.test(rel)) {
-    const f = parseEncountersFile(raw);
-    await db.transaction('rw', db.encounters, () => mergeLww(db.encounters, f.encounters));
-  } else if (rel === KNOWN_PATH) {
-    const f = parseKnownFile(raw);
-    await db.transaction('rw', db.known, () => mergeLww(db.known, f.known));
+    const { logs } = parseLogsFile(raw);
+    await merge(db.logs, logs);
+    return logs.map((l) => l.cardId);
+  } else if (rel === KNOWN_PATH) await merge(db.known, parseKnownFile(raw).known);
+  const kind = MONTHLY_RE.exec(rel)?.[1] as (typeof MONTHLY)[number] | undefined;
+  if (kind === 'notes') await merge(db.notes, parseNotesFile(raw).notes);
+  else if (kind === 'clips') await merge(db.clips, parseClipsFile(raw).clips);
+  else if (kind === 'texts') await merge(db.texts, parseTextsFile(raw).texts);
+  else if (kind === 'encounters') await merge(db.encounters, parseEncountersFile(raw).encounters);
+  else if (kind === 'cards') {
+    const { cards } = parseCardsFile(raw);
+    await merge(db.cards, cards);
+    return cards.map((c) => c.id);
   }
   return [];
 }

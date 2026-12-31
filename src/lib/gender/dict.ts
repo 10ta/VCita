@@ -1,9 +1,8 @@
 // 法语词典（Lexique 3.83 + Lefff 3.4，见 scripts/build-fr-dict.mjs）：词频、词性、名词 / 形容词的阴阳性。
 // 文件约 2.6 MB（压缩后约 0.5 MB），第一次用到时才下载，带哈希的文件名，浏览器长期缓存。
-import { useEffect, useState } from 'react';
 import dictUrl from './fr-dict.txt?url';
 import verbsUrl from './fr-verbs.txt?url';
-import { parseChunked, parseSync, type LineParser } from '../chunked';
+import { lazy, parseChunked, parseSync, type LineParser } from '../chunked';
 import { FALLBACK_STATS, RULE_STATS } from './stats.gen';
 import { HOMOGRAPHS, SPECIAL, matchRule, norm, type GenderRule } from './rules';
 
@@ -76,25 +75,9 @@ function verbsParser(): LineParser<FrVerbs> {
   };
 }
 export const parseVerbs = (text: string): FrVerbs => parseSync(text, verbsParser());
-let verbsLoading: Promise<FrVerbs> | null = null;
-let verbsLoaded: FrVerbs | null = null;
-export function loadVerbs(): Promise<FrVerbs> {
-  verbsLoading ??= fetch(verbsUrl).then((r) => {
-    if (!r.ok) throw new Error(`动词表下载失败：${r.status}`);
-    return r.text();
-  }).then(async (t) => (verbsLoaded = await parseChunked(t, verbsParser()))).catch((e) => { verbsLoading = null; throw e; });
-  return verbsLoading;
-}
-export function useFrVerbs(enabled = true): FrVerbs | null {
-  const [v, setV] = useState<FrVerbs | null>(verbsLoaded);
-  useEffect(() => {
-    if (!enabled || v) return;
-    let alive = true;
-    loadVerbs().then((x) => alive && setV(x)).catch((e) => console.warn(e));
-    return () => { alive = false; };
-  }, [enabled, v]);
-  return v;
-}
+const verbsData = lazy(verbsUrl, (t) => parseChunked(t, verbsParser()), '动词表');
+export const loadVerbs = verbsData.load;
+export const useFrVerbs = verbsData.use;
 
 /** 一个词形可能的全部原形（名词 / 形容词的原形、变位动词的不定式）：grouillante → grouillant + grouiller */
 export function lemmaCandidates(dict: FrDict, verbs: FrVerbs | null, form: string): string[] {
@@ -125,26 +108,9 @@ export function lemmaOf(dict: FrDict, verbs: FrVerbs | null, form: string): { le
   return a ?? b;
 }
 
-let loading: Promise<FrDict> | null = null;
-let loaded: FrDict | null = null;
-export function loadDict(): Promise<FrDict> {
-  loading ??= fetch(dictUrl).then((r) => {
-    if (!r.ok) throw new Error(`词典下载失败：${r.status}`);
-    return r.text();
-  }).then(async (t) => (loaded = await parseChunked(t, dictParser()))).catch((e) => { loading = null; throw e; });
-  return loading;
-}
-/** 词典（加载完之前是 null）；enabled = false 时不下载 */
-export function useFrDict(enabled = true): FrDict | null {
-  const [d, setD] = useState<FrDict | null>(loaded);
-  useEffect(() => {
-    if (!enabled || d) return;
-    let alive = true;
-    loadDict().then((x) => alive && setD(x)).catch((e) => console.warn(e));
-    return () => { alive = false; };
-  }, [enabled, d]);
-  return d;
-}
+const dictData = lazy(dictUrl, (t) => parseChunked(t, dictParser()), '词典');
+export const loadDict = dictData.load;
+export const useFrDict = dictData.use;
 
 // ---------------- 词频 ----------------
 

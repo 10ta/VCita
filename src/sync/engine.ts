@@ -6,7 +6,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import Dexie from 'dexie';
 import { db } from '../db/db';
 import { GitHub, GitHubError, parseRepo } from './github';
-import { applyRemoteFile, GZ, gitBlobSha, gitBlobShaBytes, gunzipText, gzipBytes, isOurFile, localFiles, type LocalData } from './files';
+import { gunzipText, gzipBytes } from '../io/pack';
+import { applyRemoteFile, GZ, gitBlobSha, gitBlobShaBytes, isOurFile, localFiles, type LocalData } from './files';
 import { toIso } from '../lib/time';
 import { reconcileCards } from '../db/safety';
 

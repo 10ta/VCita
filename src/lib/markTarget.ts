@@ -42,7 +42,6 @@ export function fromTokens(toks: Tok[]): string {
 export const unmark = (s: string) => s.replace(/\{\{(.*?)\}\}/g, (_, x: string) => x.split('::')[0]);
 /** 句子里标出的部分（多段用空格连起来） */
 export const markedText = (s: string) => [...s.matchAll(/\{\{(.*?)\}\}/g)].map((m) => m[1].split('::')[0]).join(' ');
-export const hasInlineHintMark = (s: string) => /\{\{[^}]*::/.test(s);
 
 /** 词形 → 可能的原形（法语牌组用词典 + 变位表；没有时只靠词首比较） */
 export type Lemmatize = (form: string) => string[];

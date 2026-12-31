@@ -1,7 +1,7 @@
 // 所有写操作。每次修改都更新 updatedAt（严格递增），删除一律打墓碑。
 import { db } from './db';
 import { whereIn } from './query';
-import { SettingsSchema, type Card, type Clip, type Deck, type Encounter, type Text, type Note, type ReviewLog, type Settings } from '../schema';
+import { SettingsSchema, type Card, type Clip, type Deck, type Encounter, type Note, type ReviewLog, type Settings } from '../schema';
 import { addDaysToDay, bumpIso, dayStartMs, fromIso, nextDayStartMs, setTimeZone, studyDay, toIso } from '../lib/time';
 import { relativeOverdue } from '../srs/queue';
 import { newId } from '../lib/id';
@@ -494,24 +494,6 @@ export async function deleteClip(id: string) {
 }
 
 // ---------- 阅读 ----------
-
-export async function addText(input: { title: string; source?: string | null; body: string; cues?: Text['cues'] }): Promise<string> {
-  const stamp = toIso(Date.now());
-  const t: Text = {
-    id: newId(), createdAt: stamp, updatedAt: stamp, deleted: false, title: input.title.trim() || '未命名',
-    source: input.source?.trim() || null, body: input.body, cues: input.cues ?? [], summary: '',
-  };
-  await db.texts.put(t);
-  return t.id;
-}
-export async function updateText(id: string, patch: Partial<Pick<Text, 'title' | 'source' | 'summary' | 'body' | 'cues'>>) {
-  const cur = await db.texts.get(id);
-  if (cur) await db.texts.put({ ...cur, ...patch, updatedAt: bumpIso(cur.updatedAt) });
-}
-export async function deleteText(id: string) {
-  const cur = await db.texts.get(id);
-  if (cur) await db.texts.put({ ...cur, deleted: true, updatedAt: bumpIso(cur.updatedAt) });
-}
 
 /** 记一次遇见；同一个词在同一句里只记一次。返回这个词一共遇见过几次（不同的句子） */
 export async function recordEncounter(input: { key: string; form: string; sentence: string; textId?: string | null; source?: string | null }): Promise<Encounter[]> {

@@ -6,9 +6,9 @@
 // 这些改动都带上"现在"的修改时间，所以同步时会胜出，别的设备也会跟着回退。
 import { db, type SnapshotRow } from './db';
 import { exportBundle } from '../io/bundle';
-import { canGzip } from '../io/pack';
+import { canGzip, gunzipText, gzipBytes } from '../io/pack';
 import { parseBundle, type BundleFile } from '../schema';
-import { bumpIso, toIso } from '../lib/time';
+import { bumpIso } from '../lib/time';
 import { newId } from '../lib/id';
 import { getSettings, putSettingsRaw } from './actions';
 
@@ -19,13 +19,10 @@ const DAY = 86_400_000;
 
 async function pack(text: string): Promise<{ data: Uint8Array | string; gz: boolean; size: number }> {
   if (!canGzip()) return { data: text, gz: false, size: text.length };
-  const buf = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const buf = await gzipBytes(text);
   return { data: buf, gz: true, size: buf.byteLength };
 }
-async function unpack(row: SnapshotRow): Promise<string> {
-  if (!row.gz) return row.data as string;
-  return new Response(new Blob([row.data as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-}
+const unpack = async (row: SnapshotRow): Promise<string> => (row.gz ? gunzipText(row.data as Uint8Array) : (row.data as string));
 
 const localDay = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 const weekKey = (ms: number) => Math.floor((ms - 4 * DAY) / (7 * DAY)); // 1970-01-05 是周一
@@ -134,5 +131,3 @@ export async function restoreSnapshot(id: string, now = Date.now()): Promise<Res
     return { changed, removed };
   });
 }
-
-export const snapshotStamp = (ms: number) => toIso(ms).slice(0, 16).replace('T', ' ');

@@ -131,7 +131,6 @@ export function checkNote(n: N, ctx: QualityCtx = {}): Issue[] {
   return allow.size ? out.filter((x) => !(ALLOWABLE.has(x.rule) && allow.has(x.rule))) : out;
 }
 
-export const blocking = (xs: Issue[]) => xs.filter((x) => x.level === 'block');
 export const quarantinable = (xs: Issue[], isNew: boolean) => xs.filter((x) => x.level === 'block' || (isNew && x.level === 'warn'));
 
 /** ⚑ 待修里由规则写进去的那一项（以「规则：」开头），编辑后没问题了自动去掉 */

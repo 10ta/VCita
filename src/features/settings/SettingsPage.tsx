@@ -98,14 +98,13 @@ function useActiveSection() {
 
 /* ---------------- 数据 ---------------- */
 
-const importedMsg = describeImport;
 
 /** 导入一段备份 JSON 文本：不是 JSON、不是备份时只给一条简短提示。成功返回 true */
 async function importText(text: string): Promise<boolean> {
   let raw: unknown;
   try { raw = JSON.parse(text.trim()); } catch { toast('剪贴板里没有备份 JSON', true); return false; }
   try {
-    toast(importedMsg(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
+    toast(describeImport(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
     return true;
   } catch { toast('剪贴板里的内容不是 VCita 备份', true); return false; }
 }
@@ -152,7 +151,7 @@ async function exportBackup(gz: boolean) {
 async function importFile(file: File) {
   try {
     const raw = await readJsonFile(file);
-    toast(importedMsg(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
+    toast(describeImport(await withSnapshot('导入备份', () => importBundle(raw, { gate: true }))));
   } catch (err) { toast((err as Error).message, true); }
 }
 

@@ -22,9 +22,6 @@ export function wsHeaders() {
   };
 }
 
-/** 这门语言默认的 Edge 声音；Edge 没有这门语言时返回 null（代理改走 Google）。声音列表在 shared/edgeVoices.js */
-export const voiceFor = defaultVoice;
-
 // ---- Sec-MS-GEC 令牌（v2）----
 // 本质是 SHA-256(57 字节密钥 + 时间戳 + 令牌)，密钥以「处理到一半的状态」写死在常量里；再加一段 CS64 校验。
 // 逐行照搬 drm.py，只把 Python 的大整数运算换成 32 位：乘法用 Math.imul，取模用 >>> 0

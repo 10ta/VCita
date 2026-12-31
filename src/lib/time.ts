@@ -40,7 +40,6 @@ export function setTimeZone(tz: string | null | undefined) {
   if (!tz) { zone = null; return; }
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); zone = tz; } catch { zone = null; }
 }
-export const currentTimeZone = () => zone;
 /** 设备的时区名 */
 export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 function partsIn(ms: number, tz: string): { y: number; m: number; d: number; h: number; mi: number; s: number } {

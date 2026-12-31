@@ -4,7 +4,7 @@
 import 'fake-indexeddb/auto';
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { memoryMap, memoryMapCached, newMemoryCache, validWeights } from '../src/srs/fsrs';
+import { memoryMapCached, newMemoryCache, validWeights } from '../src/srs/fsrs';
 import { buildQueue } from '../src/srs/queue';
 import { clearFileCache, localFiles } from '../src/sync/files';
 import { defaultSettings } from '../src/db/actions';
@@ -36,9 +36,8 @@ it.skipIf(!VCITA_BENCH)('性能基准', async () => {
   const r: Record<string, string> = {};
   const time = async (k: string, f: () => unknown) => { const a = performance.now(); await f(); r[k] = `${(performance.now() - a).toFixed(0)} ms`; };
 
-  await time('全部卡重放记忆（旧：每次作答）', () => memoryMap(w, cards, logs, s.dayStartHour));
   const cache = newMemoryCache();
-  memoryMapCached(cache, w, cards, logs, s.dayStartHour);
+  await time('全部卡重放记忆（第一次）', () => memoryMapCached(cache, w, cards, logs, s.dayStartHour));
   cards[0] = { ...cards[0], updatedAt: toIso(Date.now()) };
   await time('缓存版：只重放变了的一张', () => memoryMapCached(cache, w, cards, logs, s.dayStartHour));
   const noteMap = new Map(notes.map((n) => [n.id, n]));

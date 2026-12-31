@@ -3,8 +3,7 @@
 //   flelex.txt ：每个原形的 CEFR 级别（FLELex）
 import rlUrl from './rl-alts.txt?url';
 import lvlUrl from './flelex.txt?url';
-import { lazy } from '../wikt';
-import { parseChunked, parseSync, type LineParser } from '../chunked';
+import { lazy, parseChunked, parseSync, type LineParser } from '../chunked';
 
 export type RlKind = '下位' | '平替' | '近义' | '上位';
 export interface RlSense { num: string; kw: Set<string>; alts: Record<RlKind, string[]> }

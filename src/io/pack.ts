@@ -59,6 +59,11 @@ export async function gzip(text: string): Promise<Blob> {
   return new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 }
 
+export const gzipBytes = async (text: string): Promise<Uint8Array> => new Uint8Array(await (await gzip(text)).arrayBuffer());
+export async function gunzipText(bytes: Uint8Array): Promise<string> {
+  return new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
 /** 读备份文件：gzip（开头是 1f 8b）先解压，否则按 UTF-8 文本读 */
 export async function readBackupText(file: Blob): Promise<string> {
   const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());

@@ -3,11 +3,10 @@
 //   fr-links.txt：词库的「可能易混」「表达群」筛选、笔记表单的词族候选
 //   fr-etym.txt：只有笔记表单展开「背面补充」时
 // 只读：给已有的字段（易混组、表达群、词族线索、词源）提供候选，不写任何新字段。
-import { useEffect, useState } from 'react';
 import linksUrl from './fr-links.txt?url';
 import etymUrl from './fr-etym.txt?url';
 import { headWord } from '../headword';
-import { parseChunked, parseSync, type LineParser } from '../chunked';
+import { lazy, parseChunked, parseSync, type LineParser } from '../chunked';
 
 export interface WiktLinks { paronyms: string[]; homophones: string[]; synonyms: string[]; family: string[] }
 export type WiktIndex = Map<string, WiktLinks>;
@@ -40,31 +39,7 @@ export const linksOf = (idx: WiktIndex | null | undefined, lemma: string): WiktL
 /** 一个词条的词源原文（法语）；多词表达取第一个实词 */
 export const etymOf = (etym: WiktEtym | null | undefined, lemma: string): string | null => etym?.get(headWord(lemma)) ?? null;
 
-/** 第一次用到时下载、分段解析（不卡主线程）；之后一直留在内存里 */
-export function lazy<T>(url: string, parse: (t: string) => T | Promise<T>, what: string) {
-  let loading: Promise<T> | null = null;
-  let loaded: T | null = null;
-  const load = () => (loading ??= fetch(url).then((r) => {
-    if (!r.ok) throw new Error(`${what}下载失败：${r.status}`);
-    return r.text();
-  }).then(async (t) => (loaded = await parse(t))).catch((e) => { loading = null; throw e; }));
-  /** 加载完之前是 null；enabled = false 时不下载 */
-  const use = (enabled = true): T | null => {
-    const [v, setV] = useState<T | null>(loaded);
-    useEffect(() => {
-      if (!enabled || v) return;
-      let alive = true;
-      load().then((x) => alive && setV(x)).catch((e) => console.warn(e));
-      return () => { alive = false; };
-    }, [enabled, v]);
-    return v;
-  };
-  return { load, use };
-}
-
 const links = lazy(linksUrl, (t) => parseChunked(t, linksParser()), 'Wiktionnaire 索引');
 const etym = lazy(etymUrl, (t) => parseChunked(t, etymParser()), 'Wiktionnaire 词源');
-export const loadWiktLinks = links.load;
 export const useWiktLinks = links.use;
-export const loadWiktEtym = etym.load;
 export const useWiktEtym = etym.use;

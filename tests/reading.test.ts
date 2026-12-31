@@ -5,13 +5,16 @@ import { canonicalLemma, parseDict, parseVerbs, lemmaOf } from '../src/lib/gende
 import { annotate, buildIndex, coverage, coverageAdvice, importFile, parseSubtitles, stripMarkdown, tokenize } from '../src/lib/reading';
 import { db } from '../src/db/db';
 import { isEncounterKey } from '../src/lib/words';
-import { addNotes, addText, clearAllLocalData, deleteText, recordEncounter, setKnown, updateText } from '../src/db/actions';
+import { addNotes, clearAllLocalData, recordEncounter, setKnown } from '../src/db/actions';
 import { applyRemoteFile, buildLocalFiles, clearFileCache } from '../src/sync/files';
 import { describeImport, exportBundle, importBundle } from '../src/io/bundle';
-import type { Card, Note } from '../src/schema';
+import type { Card, Note, Text } from '../src/schema';
 
 const dict = parseDict(readFileSync(new URL('../src/lib/gender/fr-dict.txt', import.meta.url), 'utf8'));
 const verbs = parseVerbs(readFileSync(new URL('../src/lib/gender/fr-verbs.txt', import.meta.url), 'utf8'));
+
+/** 阅读页去掉了，旧文章还在库里、还要同步：直接写表 */
+const text = (id: string, over: Partial<Text>): Text => ({ id, createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', deleted: false, title: '', source: null, body: '', cues: [], summary: '', ...over });
 
 describe('原形与词频', () => {
   it('变位动词还原成不定式；名词动词同形取常用的', () => {
@@ -111,8 +114,8 @@ describe('阅读数据：保存、同步、备份', () => {
     expect((await db.known.get('pillage'))?.deleted).toBe(true);
   });
   it('同步文件：texts / encounters 按月份，known.json 一个文件；远端合并', async () => {
-    const id = await addText({ title: 'Article', source: 'TCF', body: 'Texte.' });
-    await updateText(id, { summary: 'Résumé.' });
+    const id = 't1';
+    await db.texts.put(text(id, { title: 'Article', source: 'TCF', body: 'Texte.', summary: 'Résumé.' }));
     await recordEncounter({ key: 'texte', form: 'Texte', sentence: 'Texte.', textId: id });
     await setKnown('texte', true);
     const files = await buildLocalFiles();
@@ -126,11 +129,9 @@ describe('阅读数据：保存、同步、备份', () => {
     expect((await db.texts.get(id))?.summary).toBe('Résumé.');
     expect(await db.encounters.count()).toBe(1);
     expect((await db.known.get('texte'))?.deleted).toBe(false);
-    await deleteText(id);
-    expect((await db.texts.get(id))?.deleted).toBe(true);
   });
   it('备份带上文章、遇见、认识；旧备份照样能导入', async () => {
-    await addText({ title: 'A', body: 'x' });
+    await db.texts.put(text('t2', { title: 'A', body: 'x' }));
     await recordEncounter({ key: 'xénon', form: 'xénon', sentence: 'x' });
     await setKnown('x', true);
     const b = await exportBundle();

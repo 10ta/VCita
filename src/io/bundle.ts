@@ -3,17 +3,14 @@ import { db } from '../db/db';
 import { getSettings, putSettingsRaw } from '../db/actions';
 import { CURRENT_SCHEMA_VERSION, parseBundle, type BundleFile } from '../schema';
 import { fromIso, toIso } from '../lib/time';
+import { readLocalData } from '../sync/files';
 import { mergeLww, type MergeCount } from './merge';
 import { reconcileCards } from '../db/safety';
 import { gateNotes, type GateResult } from '../quality/gate';
 
 export async function exportBundle(): Promise<BundleFile> {
-  const [decks, notes, cards, logs, settings, clips, texts, encounters, known] = await Promise.all([
-    db.decks.toArray(), db.notes.toArray(), db.cards.toArray(), db.logs.toArray(), getSettings(), db.clips.toArray(),
-    db.texts.toArray(), db.encounters.toArray(), db.known.toArray(),
-  ]);
   // 墓碑也导出，合并时才能正确传播删除
-  return { schemaVersion: CURRENT_SCHEMA_VERSION as 2, kind: 'bundle', app: 'VCita', exportedAt: toIso(Date.now()), decks, settings, notes, cards, logs, clips, texts, encounters, known };
+  return { schemaVersion: CURRENT_SCHEMA_VERSION as 2, kind: 'bundle', app: 'VCita', exportedAt: toIso(Date.now()), ...(await readLocalData()) };
 }
 
 type ImportResult = Record<'decks' | 'notes' | 'cards' | 'logs' | 'clips' | 'texts' | 'encounters' | 'known', MergeCount> & { gate?: GateResult };

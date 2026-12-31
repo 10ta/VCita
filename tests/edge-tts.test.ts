@@ -49,12 +49,12 @@ describe('Edge 朗读协议', () => {
   });
 
   it('默认声音：法语 Yves、中文晓晓、英文 Ava，其他语言取本国地区的；Edge 没有的语言是 null', () => {
-    expect(edge.voiceFor('fr')).toBe('fr-FR-YvesNeural');
-    expect(edge.voiceFor('fr-CA')).toBe('fr-FR-YvesNeural');
-    expect(edge.voiceFor('zh-CN')).toBe('zh-CN-XiaoxiaoNeural');
-    expect(edge.voiceFor('en')).toBe('en-US-AvaNeural');
-    expect(edge.voiceFor('de')).toMatch(/^de-DE-/);
-    expect(edge.voiceFor('la')).toBeNull();
+    expect(voices.defaultVoice('fr')).toBe('fr-FR-YvesNeural');
+    expect(voices.defaultVoice('fr-CA')).toBe('fr-FR-YvesNeural');
+    expect(voices.defaultVoice('zh-CN')).toBe('zh-CN-XiaoxiaoNeural');
+    expect(voices.defaultVoice('en')).toBe('en-US-AvaNeural');
+    expect(voices.defaultVoice('de')).toMatch(/^de-DE-/);
+    expect(voices.defaultVoice('la')).toBeNull();
   });
 
   it('声音列表：一门语言的全部地区，含官方列表里没有、实测能用的', () => {

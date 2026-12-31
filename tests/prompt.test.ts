@@ -3,7 +3,6 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { cardView, pickIntent } from '../src/features/CardFace';
-import { altIntentLine, parseAltIntent } from '../src/features/NoteEditor';
 import { SettingsSchema } from '../src/schema';
 import { NoteV2 } from '../src/schema/v2';
 import { clozeTarget, hintLeaks, labelOnlyHint, noteErrors, promptErrors } from '../src/schema/validate';
@@ -41,13 +40,8 @@ describe('产出卡：法语题面', () => {
     expect(v.question.speakText).toBe('要考虑居民的意见');
     expect(v.answers).toHaveLength(1);
   });
-  it('备用题轮换，新旧格式都能读写', () => {
-    const alt = parseAltIntent('Je viendrai {{seulement si}} tu cuisines. | Je viendrai {{à condition que}} tu cuisines. | à c… q… | 前提是');
-    expect(alt).toEqual({ promptFr: 'Je viendrai {{seulement si}} tu cuisines.', answerFr: 'Je viendrai {{à condition que}} tu cuisines.', hint: 'à c… q…', intentZh: '前提是' });
-    expect(parseAltIntent(altIntentLine(alt))).toEqual(alt);
-    const old = parseAltIntent('失去方向 | perdre ses repères');
-    expect(old).toEqual({ promptFr: null, intentZh: '失去方向', answerFr: 'perdre ses repères', hint: null });
-    expect(altIntentLine(old)).toBe('失去方向 | perdre ses repères');
+  it('备用题轮换', () => {
+    const alt = { promptFr: 'Je viendrai {{seulement si}} tu cuisines.', answerFr: 'Je viendrai {{à condition que}} tu cuisines.', hint: 'à c… q…', intentZh: '前提是' };
     const m = note({ promptFr: 'a {{b}}', answerFr: 'a {{c}}', altIntents: [alt] });
     expect(pickIntent(m, 1).promptFr).toBe(alt.promptFr);
     expect(pickIntent(m, 2).promptFr).toBe('a {{b}}');

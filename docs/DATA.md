@@ -45,7 +45,7 @@ VCita/
 
 - **压缩**：体积约为原来的 1/10。"本地改了没有、远端改了没有"按解压后的 JSON 文本的 SHA 判断（不同浏览器压缩出的字节可能不同）。每个文件单独上传（`POST /git/blobs`），再一次提交，单个请求都很小
 - **旧版迁移**：读取时 `.json` 和 `.json.gz` 都认。第一次用新版同步时，把旧的 `.json` 换成 `.json.gz`（同一个提交里删掉旧文件）。还没升级的设备又推了 `.json` 时，两份都拉下来合并，再留 `.gz`、删 `.json`。还没升级的设备看不到 `.gz`，所以**每台设备都要先刷新到新版再同步**
-- **本站转发**：先直连 api.github.com（第一次最多等 8 秒），连不上就改走 `/api/gh`（`functions/api/gh.js` / `api/gh.js`，随站点发布），并记住 1 天。转发只放行同步用到的几个接口（ref / commits / trees / blobs / contents），令牌在请求头里原样转给 GitHub，函数不记录、不保存。建议令牌用细粒度令牌、只授权数据仓库、只开 Contents 读写、设过期时间
+- **本站转发**：先直连 api.github.com（第一次最多等 8 秒），连不上就改走 `/api/gh`（`functions/api/gh.js` / `api/gh.js`，处理共用 `shared/ghProxy.js`，随站点发布），并记住 1 天。转发只放行同步用到的几个接口（ref / commits / trees / blobs / contents），令牌在请求头里原样转给 GitHub，函数不记录、不保存。建议令牌用细粒度令牌、只授权数据仓库、只开 Contents 读写、设过期时间
 
 **合并规则**：
 
