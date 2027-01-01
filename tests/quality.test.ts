@@ -36,6 +36,21 @@ describe('规则表', () => {
     expect(checkNote(note({ etymology: null })).find((x) => x.rule === 'etymology')?.level).toBe('warn');
     expect(rules(note({ etymology: null, qcAllow: ['etymology'] }))).not.toContain('etymology');
   });
+  it('挖空句挖了整块却没写提示：warn；写了提示、只挖词条本身、只挖小词、没有挖空卡时不报', () => {
+    const base = { lemma: 'mettre qqch à la disposition de qqn', meaningZh: '提供给某人使用', sentence: 'On {{met une équipe à la disposition des clients}}.', clozeHint: '把一个团队提供给客户', cardTypes: ['recognition', 'cloze'] as Note['cardTypes'] };
+    const alt = 'Le studio {{met un micro à la disposition de chaque artiste}}.';
+    const bad = checkNote(note({ ...base, altSentences: [alt] })).filter((x) => x.rule === 'cloze-hint');
+    expect(bad).toHaveLength(1);
+    expect(bad[0].level).toBe('warn');
+    expect(bad[0].msg).toContain('micro');
+    // 主挖空句的提示不管备用句，反过来主句没写也报
+    expect(rules(note({ ...base, clozeHint: null }))).toContain('cloze-hint');
+    expect(rules(note({ ...base, altSentences: [alt.replace('}}', '::把一支麦克风提供给每位艺人}}')] }))).not.toContain('cloze-hint');
+    expect(rules(note({ ...base, altSentences: [alt], cardTypes: ['recognition'] }))).not.toContain('cloze-hint');
+    expect(rules(note({ ...base, altSentences: [alt], qcAllow: ['cloze-hint'] }))).not.toContain('cloze-hint');
+    expect(rules(note({ lemma: 'repartir de zéro', meaningZh: '从头再来', sentence: 'Il {{repart de zéro}}.', altSentences: ['Je dois {{repartir de zéro}}.'], cardTypes: ['cloze'] }))).not.toContain('cloze-hint');
+    expect(rules(note({ cardTypes: ['cloze'], altSentences: ["Il a fait l'impasse {{sur}} la grammaire."] }))).not.toContain('cloze-hint');
+  });
   it('structure / prompt 不能放行', () => {
     const n = note({ cardTypes: ['recognition', 'production'], answerFr: "J'ai {{fait l'impasse sur}} ça.", promptFr: "J'ai {{fait l'impasse sur}} ça.", qcAllow: ['prompt'] });
     expect(rules(n)).toContain('prompt');

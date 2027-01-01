@@ -53,6 +53,20 @@ export function blankIsFunctionWords(sentence: string): boolean {
   return aw.length > 0 && aw.every((w) => FUNC.has(w) || w.length < 2);
 }
 
+/** 词条的占位词和语法说明（qqn、qqch、inf、subj、nom…），数实词时不算 */
+const SLOT = new Set('qqn qqch qch inf subj ind indicatif nom adj proposition conditionnel'.split(' '));
+const contentWords = (x: string) => words(x).filter((w) => w.length > 1 && !FUNC.has(w) && !SLOT.has(w));
+/**
+ * 这句没写自己的提示，正面只能拿词条的中文意思顶上，可是空里还有词条以外的实词（宾语、补语）：
+ * mettre qqch à la disposition de qqn →「met un micro à la disposition de chaque artiste」只提示「提供给某人使用」，推不出 micro、artiste。
+ * 按实词个数比（不比词形：tiens / tenir 这类变位认不出来）。返回空里的实词，没问题就是空数组
+ */
+export function hintFallsShort(sentence: string, lemma: string, ownHint?: string | null): string[] {
+  if (!hasCloze(sentence) || ownHint?.trim() || hasInlineHint(sentence) || blankIsFunctionWords(sentence)) return [];
+  const blank = contentWords(clozeTargets(sentence).join(' '));
+  return blank.length > contentWords(firstForm(lemma)).length ? blank : [];
+}
+
 // 纯语法标签：只说了"是什么词 / 什么时态"，没说意思。去掉这些词和标点后什么都不剩，就是纯标签（「介词」「动词（复合过去时）」）
 const LABELS = '介词短语 介词 前置词 动词短语 动词 形容词 名词短语 名词 副词短语 副词 连词 关系代词 人称代词 指示代词 宾语代词 代词 宾语 主语 冠词 限定词 固定搭配 搭配 短语 表达 词组 习语 变位 原形 不定式 条件式现在时 条件式过去时 条件式 虚拟式现在时 虚拟式过去时 虚拟式 复合过去时 未完成过去时 愈过去时 简单将来时 先将来时 最近将来时 将来时 现在时 命令式 直陈式 过去分词 现在分词 副动词 被动态 被动 阴性 阳性 复数 单数 否定 强调句 时态 语式 一个词 两个词 填空 答案'
   .split(' ').sort((a, b) => b.length - a.length);

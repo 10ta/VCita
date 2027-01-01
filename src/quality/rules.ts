@@ -6,14 +6,14 @@
 // 成熟卡（所有卡间隔 ≥ 21 天）导入时不因规则被标待修：已经背熟的卡不值得再花力气。
 import type { Note } from '../schema';
 import {
-  contentGaps, contrastLeaks, GAP_LABEL, hasCloze, clozeTargets, lemmaOutsideMark, markErrors, markOffLemma, noteErrors, productionErrors,
+  contentGaps, contrastLeaks, GAP_LABEL, hasCloze, hintFallsShort, clozeTargets, lemmaOutsideMark, markErrors, markOffLemma, noteErrors, productionErrors,
 } from '../schema/validate';
 import { pickSentence, variantCount } from '../features/CardFace';
 
 export type Level = 'block' | 'warn' | 'hint';
 export type RuleId =
   | 'structure' | 'mark' | 'face' | 'prompt' | 'contrast-leak'
-  | 'etymology' | 'prompt-level' | 'prompt-dup'
+  | 'cloze-hint' | 'etymology' | 'prompt-level' | 'prompt-dup'
   | 'gap-thin' | 'gap-usage' | 'gap-zh' | 'gap-prompt' | 'gap-concept';
 
 export const RULES: Record<RuleId, { level: Level; label: string }> = {
@@ -22,6 +22,7 @@ export const RULES: Record<RuleId, { level: Level; label: string }> = {
   face: { level: 'block', label: '卡面高亮 / 挖空不是整个词条' },
   prompt: { level: 'block', label: '产出题面有误' },
   'contrast-leak': { level: 'block', label: '辨析卡露出答案' },
+  'cloze-hint': { level: 'warn', label: '挖空提示没盖住整块' },
   etymology: { level: 'warn', label: '认读卡缺词源' },
   'prompt-level': { level: 'warn', label: '产出题面用了 B1 以上的词' },
   'prompt-dup': { level: 'warn', label: '产出题面和别的笔记一样' },
@@ -33,7 +34,7 @@ export const RULES: Record<RuleId, { level: Level; label: string }> = {
 };
 
 /** 可以逐条放行的规则（启发式判断，可能误报）；structure / prompt 是硬错误，不能放行 */
-export const ALLOWABLE = new Set<RuleId>(['mark', 'face', 'contrast-leak', 'etymology', 'prompt-level', 'prompt-dup']);
+export const ALLOWABLE = new Set<RuleId>(['mark', 'face', 'contrast-leak', 'cloze-hint', 'etymology', 'prompt-level', 'prompt-dup']);
 
 export interface Issue { rule: RuleId; level: Level; msg: string }
 
@@ -107,6 +108,14 @@ export function checkNote(n: N, ctx: QualityCtx = {}): Issue[] {
     }
   }
   if (n.contrastGroup && ctx.mates?.length) for (const e of contrastLeaks(n, ctx.mates)) add('contrast-leak', e);
+  // 挖空卡每个轮换版本：没写自己的提示时，词条的中文意思要够推出整个空
+  if (types.includes('cloze') && !n.paraphrase) {
+    for (let v = 0; v < variantCount(n).sentences; v++) {
+      const s = pickSentence(n, 'cloze', v);
+      const short = s ? hintFallsShort(s, n.lemma, v === 0 ? n.clozeHint : null) : [];
+      if (short.length) add('cloze-hint', `${v === 0 ? '主挖空句' : `备用例句「${clozeTargets(s).join(' … ')}」`}没写挖空提示，只显示词条的意思「${n.meaningZh}」，推不出整个空（${short.join('、')}）：写上整块的中文意思`);
+    }
+  }
   if (types.includes('recognition') && !n.paraphrase && !n.etymology?.trim()) add('etymology', '认读卡背面必有词源：写一行（词根 → 意思）');
   // 题面难度：换说法里的实词要在 B1 以内（按原形查 FLELex；查不到的词不管）
   if (ctx.level) {
