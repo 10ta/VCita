@@ -8,7 +8,9 @@ import { frameMeta, pickTopic } from '../lib/frames';
 import type { Prefs } from '../ui/prefs';
 import { currentR, validWeights, type Memory } from '../srs/fsrs';
 import { Fr } from './FrText';
-import { autoClozeHint, choiceLabel, clozeTargets, hasCloze, hasInlineHint, lemmaOutsideMark } from '../schema/validate';
+import { autoClozeHint, choiceLabel, clozeTargets, contrastLeaks, hasCloze, hasInlineHint, lemmaOutsideMark } from '../schema/validate';
+import { expectedRange } from '../lib/diff';
+import { partnerEdges } from '../lib/markTarget';
 
 /** "survoler la Sibérie" → "s _ _ _ _ _ _ _   l _" ：每个词的首字母 + 其余字母数，标点和省音号原样 */
 export function letterPattern(t: string): string {
@@ -46,11 +48,32 @@ const initialOf = (w: string) => {
   return m ? `${m[1]}${m[2]}${m[3]}…${m[4]}` : w;
 };
 /** 产出卡的首字母提示：答案句里高亮外的部分题面上本来就有，照常显示；只有要产出的部分给首字母。
- *  "L'enfance {{teinte}} toute notre vie." → "L'enfance t… toute notre vie." */
-export function productionHint(answerFr: string): string {
-  return answerFr.replace(/\{\{(.*?)\}\}/g, (_, x: string) => x.split('::')[0].split(/(\s+)/).map((w) => (/^\s+$/.test(w) ? w : initialOf(w))).join(''));
+ *  "L'enfance {{teinte}} toute notre vie." → "L'enfance t… toute notre vie."
+ *  给了题面时，只遮题面上没有的部分（答案高亮的整块里可能有题面已经写出来的词） */
+export function productionHint(answerFr: string, promptFr?: string | null): string {
+  const initials = (x: string) => x.split(/(\s+)/).map((w) => (/^\s+$/.test(w) ? w : initialOf(w))).join('');
+  const r = expectedRange(promptFr, answerFr);
+  if (!r) return answerFr.replace(/\{\{(.*?)\}\}/g, (_, x: string) => initials(x.split('::')[0]));
+  const plain = plainSentence(answerFr);
+  return plain.slice(0, r.start) + initials(plain.slice(r.start, r.end)) + plain.slice(r.end);
 }
 export const plainSentence = (s: string) => s.replace(/\{\{(.*?)\}\}/g, (_, x: string) => x.split('::')[0]);
+
+/** 产出卡的答案句：高亮还是整块，但题面上已经给出的那几个词淡一些，要写的部分和题面的高亮对得上 */
+function renderAnswer(answerFr: string, promptFr: string | null): ReactNode[] {
+  const r = expectedRange(promptFr, answerFr);
+  if (!r) return renderSentence(answerFr);
+  let at = 0;
+  return answerFr.split(/(\{\{.*?\}\})/g).filter(Boolean).map((part, i) => {
+    const m = /^\{\{(.*)\}\}$/.exec(part);
+    const text = m ? m[1].split('::')[0] : part;
+    const from = at, to = (at += text.length);
+    if (!m) return text;
+    const a = Math.min(Math.max(r.start, from), to) - from, b = Math.min(Math.max(r.end, from), to) - from;
+    const given = (x: string) => (x ? <span className="given">{x}</span> : null);
+    return b > a ? <b key={i} className="cloze">{given(text.slice(0, a))}{text.slice(a, b)}{given(text.slice(b))}</b> : <b key={i} className="cloze">{text}</b>;
+  });
+}
 
 export interface Face {
   text: ReactNode; speakText: string; lang: string; label: string;
@@ -139,6 +162,18 @@ export interface CardView {
   choices?: string[];
 }
 
+/** 辨析卡正面的句子：空只盖词条，搭档留在外面（La température est descendue ___ zéro）；留出来会露答案（阴阳性、代动词、介词）的那一边照旧盖住 */
+export function contrastSentence(sent: string, note: Pick<Note, 'lemma'>, group: Array<Pick<Note, 'lemma'>>): string {
+  const ts = [...sent.matchAll(/\{\{(.*?)\}\}/g)];
+  if (ts.length !== 1) return sent;
+  const target = ts[0][1].split('::')[0];
+  const { head, tail } = partnerEdges(target, note.lemma);
+  const cut = (h: string, t: string) => sent.replace(ts[0][0], () => `${h}{{${target.slice(h.length, target.length - t.length)}}}${t}`);
+  const leaks = (s: string) => contrastLeaks({ lemma: note.lemma, sentence: s }, group).length;
+  const base = leaks(sent);
+  return [cut(head, tail), cut('', tail), cut(head, '')].find((s) => leaks(s) <= base) ?? sent;
+}
+
 /** 辨析卡：这条笔记的例句挖掉考查部分，下面列出易混组里的几个词，选哪一个；背面是答案句 + 每个词的意思和区别 */
 function contrastView(note: Note, group: Note[], s: Settings, labels: [string, string, string], variant: number): CardView {
   const sent = pickSentence(note, 'recognition', variant);
@@ -148,7 +183,7 @@ function contrastView(note: Note, group: Note[], s: Settings, labels: [string, s
   const options = members.map((m, i) => ({ m, k: (seed * (i + 3) * 2654435761) >>> 0 })).sort((a, b) => a.k - b.k).map((x) => x.m);
   return {
     question: {
-      text: renderSentence(sent, 'blank'),
+      text: renderSentence(contrastSentence(sent, note, members.slice(1)), 'blank'),
       speakText: '', lang: s.sourceLang, label: '辨析',
     },
     hint: null, cues: 'extra', choices: options.map((m) => choiceLabel(m.lemma)),
@@ -259,13 +294,13 @@ export function cardView(type: Card['type'], note: Note, s: Settings, labels: [s
     // 背面：法语答案（{{…}} 高亮目标表达），有法语题面时中文意图作为注释
     const it = pickIntent(note, variant);
     const a = it.answerFr;
-    const answer: Face = { text: hasCloze(a) ? renderSentence(a) : a, speakText: plainSentence(a), lang: s.sourceLang, label: labels[0], raw: hasCloze(a) ? a : undefined };
+    const answer: Face = { text: hasCloze(a) ? renderAnswer(a, it.promptFr) : a, speakText: plainSentence(a), lang: s.sourceLang, label: labels[0], raw: hasCloze(a) ? a : undefined };
     if (it.promptFr) {
       const scene = isScenePrompt(it.promptFr);
       return {
         question: { text: renderSentence(it.promptFr), speakText: plainSentence(it.promptFr), lang: s.sourceLang, label: `${labels[0]}题面`, raw: it.promptFr },
         // 有法语题面时提示由答案句自动生成（笔记里手写的整句首字母提示会把题面上已有的词也遮住）
-        hint: hasCloze(a) ? productionHint(a) : it.hint, cues: 'extra', answerFr: a,
+        hint: hasCloze(a) ? productionHint(a, it.promptFr) : it.hint, cues: 'extra', answerFr: a,
         meaningHint: scene ? null : plainSentence(it.intentZh).trim() || null,
         sceneIntent: scene ? plainSentence(it.intentZh).trim() || null : null,
         promptPhrase: scene ? null : clozeTargets(it.promptFr).join(' … ') || null, promptFr: it.promptFr,

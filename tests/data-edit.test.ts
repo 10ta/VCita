@@ -7,6 +7,7 @@
 //     "notes":    [{ "id": "<已有笔记>", ...要改的字段 }],          // updateNote：字段写 null 清空，"fixme": null 清掉 ⚑ 待修
 //     "newNotes": [{ ...新笔记（vcita-cards 的字段）, "deckId"?: "d_default", "clipId"?: "<摘句>" }],  // addNotes；带 clipId 的摘句标成已做
 //     "clips":    [{ "id": "<摘句>", "status": "dropped" | "done" | "todo", "noteId"?: "<并进的已有笔记>" }]
+//     "forget":   ["<笔记>"]                                             // 又犯了同一个错：这条笔记所有在复习中的卡各记一次「忘了」
 //   }
 // 检查和导入关卡同一套规则（src/quality/rules.ts）：改过的笔记 block 为 0，新笔记 block、warn 都为 0；不过就不写。
 // VCITA_OUT 另存一份只含改动记录的备份包（设置 → 数据 → 导入备份 可导入），方便回看或在别的地方重放。
@@ -16,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { db } from '../src/db/db';
-import { addNotes, clearAllLocalData, getSettings, updateClip, updateNote, type NewNoteInput } from '../src/db/actions';
+import { addNotes, answerCard, clearAllLocalData, getSettings, updateClip, updateNote, type NewNoteInput } from '../src/db/actions';
 import { buildLocalFiles, clearFileCache } from '../src/sync/files';
 import { CURRENT_SCHEMA_VERSION } from '../src/schema';
 import { toIso } from '../src/lib/time';
@@ -28,6 +29,7 @@ interface Edit {
   notes?: Array<{ id: string } & Record<string, unknown>>;
   newNotes?: Array<Partial<NewNoteInput> & { clipId?: string }>;
   clips?: Array<{ id: string; status: 'todo' | 'done' | 'dropped'; noteId?: string }>;
+  forget?: string[];
 }
 
 it.skipIf(!VCITA_DATA || !VCITA_EDIT)('改数据目录', async () => {
@@ -65,6 +67,18 @@ it.skipIf(!VCITA_DATA || !VCITA_EDIT)('改数据目录', async () => {
     await updateClip(c.id, { status: c.status, noteId: c.status === 'todo' ? null : (c.noteId ?? null) });
   }
 
+  // 4. 又犯的错：和在复习页点「忘了」一样（写日志、进重学、遗忘 +1）；新卡、正在重学的、暂停的不动
+  const logs0 = new Set((await db.logs.toArray()).map((l) => l.id));
+  for (const id of new Set(edit.forget ?? [])) {
+    expect(await db.notes.get(id), `没有这条笔记：${id}`).toBeTruthy();
+    const due = (await db.cards.where('noteId').equals(id).toArray()).filter((c) => !c.deleted && !c.suspended && c.state === 'review');
+    for (const c of due) {
+      const a = await answerCard(c.id, 1);
+      console.log(`忘了：${(await db.notes.get(id))!.lemma} · ${c.type}，间隔 ${c.interval} → ${a.after.interval} 天${a.leechNow ? '（遗忘次数到上限，已自动暂停）' : ''}`);
+    }
+    if (!due.length) console.log(`忘了：${(await db.notes.get(id))!.lemma}：没有在复习中的卡，不动`);
+  }
+
   // 检查：和导入关卡同一套规则
   const r = await report(new Set([...changed, ...fresh]));
   printReport(r, ['block', 'warn']);
@@ -95,7 +109,7 @@ it.skipIf(!VCITA_DATA || !VCITA_EDIT)('改数据目录', async () => {
     const settings = { ...(await getSettings()), updatedAt: toIso(0) };
     writeFileSync(VCITA_OUT, JSON.stringify({
       schemaVersion: CURRENT_SCHEMA_VERSION, kind: 'bundle', app: 'VCita', exportedAt: toIso(Date.now()),
-      decks: [], settings, notes: newer(notes, was.notes), cards: newer(cards, was.cards), logs: [], clips: newer(clips, was.clips),
+      decks: [], settings, notes: newer(notes, was.notes), cards: newer(cards, was.cards), logs: (await db.logs.toArray()).filter((l) => !logs0.has(l.id)), clips: newer(clips, was.clips),
       texts: [], encounters: [], known: [],
     }, null, 1));
     console.log('改动包：', VCITA_OUT);

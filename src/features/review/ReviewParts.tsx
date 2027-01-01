@@ -50,8 +50,8 @@ export function gradeCriterion(kind: Card['type'] | 'listen', r: Rating, peek: 0
 const opText = (o: DiffOp) => (o.op === 'same' ? o.text : o.op === 'extra' ? o.typed : o.expected);
 
 /** 自己写的和标准答案逐词对照：绿 = 一样；删除线 = 你写的；下划线 = 答案；重音、阴阳性单独标出 */
-export function TypedDiff({ typed, answerFr, note }: { typed: string; answerFr: string; note?: Note | null }) {
-  const { ref, whole } = pickReference(typed, answerFr);
+export function TypedDiff({ typed, answerFr, promptFr, note }: { typed: string; answerFr: string; promptFr?: string | null; note?: Note | null }) {
+  const { ref, whole } = pickReference(typed, answerFr, promptFr);
   const ops = diffWords(typed, ref);
   const sum = summarize(ops);
   const KIND = { accent: '重音', gender: '阴阳性', small: '小词', word: '' } as const;

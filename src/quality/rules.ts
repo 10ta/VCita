@@ -120,8 +120,10 @@ export function checkNote(n: N, ctx: QualityCtx = {}): Issue[] {
   // 题面难度：换说法里的实词要在 B1 以内（按原形查 FLELex；查不到的词不管）
   if (ctx.level) {
     const hard = new Set<string>();
+    // 答案里也有的搭档词不查：题面上照抄它，不是拿它当换说法
+    const given = new Set([n.answerFr, ...(n.altIntents ?? []).map((x) => x.answerFr)].flatMap((a) => normPrompt(a ?? '').split(' ')));
     for (const h of promptHighlights({ ...n, cardTypes: types })) {
-      for (const w of h.toLowerCase().split(/[^a-zà-ÿœæ'-]+/).map((x) => x.replace(/^[a-z]+'/, '')).filter((x) => x.length > 2 && !FUNC.has(x))) {
+      for (const w of h.toLowerCase().split(/[^a-zà-ÿœæ'-]+/).map((x) => x.replace(/^[a-z]+'/, '')).filter((x) => x.length > 2 && !FUNC.has(x) && !given.has(normPrompt(x)))) {
         const lv = [w, ...(ctx.lemmas?.(w) ?? [])].map((x) => ctx.level!(x)).find(Boolean);
         if (lv && ABOVE_B1.has(lv)) hard.add(`${w}（${lv}）`);
       }

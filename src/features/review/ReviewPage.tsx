@@ -11,6 +11,7 @@ import { fmtDays, fmtLocalMoment, fmtMinutes, nextDayStartMs } from '../../lib/t
 import { answerCustom, endCustom, nextQueue, pickCustom, restoreCustom, useCustom, type CustomSession } from '../../srs/custom';
 import { planSpeech, speak, stopSpeech, warmSpeech } from '../../lib/speech';
 import { clozeTargets } from '../../schema/validate';
+import { isPerfect } from '../../lib/diff';
 import { prefetchLookup } from '../Lookup';
 import { usePrefs, setPrefs } from '../../ui/prefs';
 import { useHotkeys, useNarrow, useNow } from '../../ui/hooks';
@@ -233,7 +234,7 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
     if (!s || !q) return false;
     if (k === 'u' || k === 'U') return void doUndo();
     if (!card) return false;
-    if (k === ' ' || k === 'Enter') return void (revealed ? answer(3) : setRevealed(true));
+    if (k === ' ' || k === 'Enter') return void (revealed ? answer(3) : showAnswer());
     if (['1', '2', '3', '4'].includes(k)) return revealed ? void answer(Number(k) as Rating) : false;
     if (k === 's' || k === 'S') return skip();
     if (k === 'p' || k === 'P') return void suspend();
@@ -262,8 +263,8 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
 
   // 自定义学习里，没到期的卡只练习不调度
   const scheduled = !custom || (!!card && card.state !== 'new' && isDue(card, Date.now(), s.dayStartHour));
-  const answer = async (r: Rating) => {
-    if (!card || !revealed) return;
+  const answer = async (r: Rating, unseen = false) => {
+    if (!card || (!revealed && !unseen)) return;
     setLearnAheadAll(false);
     const res = scheduled ? await answerCard(card.id, r, { elapsedMs: Date.now() - shownAt.current }) : null;
     undo.current.push({ cardId: card.id, res, custom, recKey: rec.current.key });
@@ -282,6 +283,13 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
     setCurrentId(null);
     setRevealed(false);
     refreshNow();
+  };
+  /** 产出卡对答案：没看提示、写得一字不差 → 直接评「容易」出下一张（U 撤销会回到这张的背面，可以改评）；其他情况照常翻面 */
+  const showAnswer = () => {
+    if (card?.type === 'production' && !revealed && hintLevel === 0 && split?.answerFr && isPerfect(typed, split.answerFr, split.promptFr)) {
+      toast(`✓ 全对，已评「容易」：${plainOf(split.answerFr)}（U 撤销）`);
+      void answer(4, true);
+    } else setRevealed(true);
   };
   const doUndo = async () => {
     const last = undo.current.pop();
@@ -449,12 +457,12 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
                 <input id="prod-in" className="type-in is-prod" value={typed} lang="fr" autoFocus={finePointer} autoComplete="off" spellCheck={false} placeholder="…"
                   onChange={(e) => setTyped(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing) return;
+                    if (e.nativeEvent.isComposing || e.repeat) return;
                     const reveal = e.key === 'Enter' || (e.key === ' ' && !typed);
-                    if (reveal) { e.preventDefault(); setRevealed(true); (e.target as HTMLInputElement).blur(); }
+                    if (reveal) { e.preventDefault(); (e.target as HTMLInputElement).blur(); showAnswer(); }
                     else if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
                   }} />
-                <span className="type-in-tip">Enter 对答案 · 空着按空格或 Enter 也行 · Esc 离开输入框后可用快捷键（H 提示）</span>
+                <span className="type-in-tip">Enter 对答案，全对直接评「容易」出下一张 · 空着按空格或 Enter 也行 · Esc 离开输入框后可用快捷键（H 提示）</span>
               </div>
             )}
             {/* 手机上正面只留题目，记忆数据和「今日已学」翻面后再看 */}
@@ -476,11 +484,11 @@ export function ReviewPage({ deckId, topSlot = null, barSlot = null, onHelp }: {
               </div>
             )}
             {!revealed ? (
-              bar(<button type="button" className="show-btn" onClick={() => setRevealed(true)}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button>)
+              bar(<button type="button" className="show-btn" onClick={showAnswer}>{task.show} <kbd>{card.type === 'production' ? 'Enter' : '空格'}</kbd></button>)
             ) : (
               <>
                 <div className="answer">
-                  {(card.type === 'production' || card.type === 'frame') && typed.trim() && split.answerFr && <TypedDiff typed={typed} answerFr={split.answerFr} note={note} />}
+                  {(card.type === 'production' || card.type === 'frame') && typed.trim() && split.answerFr && <TypedDiff typed={typed} answerFr={split.answerFr} promptFr={split.promptFr} note={note} />}
                   {card.type === 'paraphrase' && typed.trim() && <div className="cue para-typed">你写的：{typed.trim()}</div>}
                   {split.answers.map((a, i) => (
                     <div key={i} className={i === 0 ? 'a1' : 'a2'}>

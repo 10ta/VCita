@@ -61,3 +61,19 @@ it('a blanked word that shows up again elsewhere in the sentence', () => {
   expect(blankEchoes("Beaucoup de gens {{se vantent de}} ne rien comprendre, alors que personne n'oserait se vanter de ne pas savoir lire.")).toEqual(['vantent']);
   expect(blankEchoes('Il faut un vrai {{sens de}} l\'humour pour supporter ce chef.')).toEqual([]);
 });
+
+import { contrastSentence } from '../src/features/CardFace';
+describe('辨析卡的空只盖词条', () => {
+  const f = (lemma: string, s: string, mates: string[]) => contrastSentence(s, { lemma }, mates.map((l) => ({ lemma: l })));
+  it('搭档留在句子里', () => {
+    expect(f('au-dessous de qqch', 'La température est descendue {{au-dessous de zéro}}.', ['ci-dessous'])).toBe('La température est descendue {{au-dessous de}} zéro.');
+    expect(f('abandonner qqch', "Elle a {{abandonné l'idée de partir::放弃}}.", ['délaisser qqch / qqn'])).toBe("Elle a {{abandonné}} l'idée de partir.");
+  });
+  it('留出来会露答案的照旧盖住：代动词、阴阳性', () => {
+    expect(f("s'attacher à qqn / qqch", 'Je {{me suis attaché à ce village}}.', ['tenir à qqch / qqn'])).toBe('Je {{me suis attaché à}} ce village.');
+    expect(f('la journée', '{{Quelle journée}} !', ['le jour'])).toBe('{{Quelle journée}} !');
+  });
+  it('认不出词条（不规则变位）时不动', () => {
+    expect(f('aller bien', 'Ça {{va mieux}}.', ['aller mal'])).toBe('Ça {{va mieux}}.');
+  });
+});

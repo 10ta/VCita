@@ -150,7 +150,14 @@ export function promptErrors(promptFr: string | null, intentZh: string | null, a
   if (!p) return [];
   if (!hasCloze(p)) return ['法语题面要用 {{…}} 标出要换掉的说法'];
   const answer = hasCloze(answerFr) ? clozeTargets(answerFr).join(' ') : answerFr;
-  const leak = hintLeaks(answer, clozeTargets(p).join(' '), true);
+  const shown = clozeTargets(p).join(' ');
+  // 搭档词（réseaux sociaux）两边一样没关系：考的是词条（par le biais de）。为了避开它硬换一个词，题面反而怪、推不出来。
+  // 只有词条自己的词不能出现在题面里；答案里认不出词条（不规则变位：tenir → tiens）时，查答案的第一个实词，它就是变了形的词条
+  const lw = words(firstForm(lemma ?? '')).filter((w) => !FUNC.has(w) && !SLOT.has(w) && w.length > 1);
+  const aw = words(answer);
+  const own = aw.some((a) => lw.some((l) => near(a, l))) ? lw : aw.filter((w) => !FUNC.has(w) && !SLOT.has(w) && w.length > 1).slice(0, 1);
+  const leak = hintLeaks(answer, shown, true).filter((w) => own.some((l) => near(w, l)));
+  if (!leak.length && words(shown).join(' ') === aw.join(' ')) leak.push(shown);
   const errs = leak.length ? [`法语题面的高亮部分直接给出了答案：${leak.join('、')}（换一个说法）`] : [];
   const out = lemma ? lemmaOutside(p, answer, lemma) : [];
   if (out.length) errs.push(`题面高亮外面直接露出了词条的词：${out.join('、')}（这样考的是别的词；高亮要把它包进去，题面换说法时也换掉它）`);
@@ -289,7 +296,7 @@ export const GAP_LABEL: Record<GapKey, string> = {
   prompt: '产出题面的换说法超过 5 个词', concept: '还没有概念（关联靠它）',
 };
 const GOVERNED = /\s(à|au|aux|de|d'|du|des|pour|sur|avec|par|contre|envers|vers|en|dans|entre|que|qu')(\s|$)/i;
-export function contentGaps(n: Pick<Note, 'lemma' | 'meaningZh' | 'usage' | 'cueFamily' | 'contexts' | 'sense' | 'extra' | 'promptFr' | 'cardTypes' | 'topics' | 'frame'>, isConcept: (c: string) => boolean): GapKey[] {
+export function contentGaps(n: Pick<Note, 'lemma' | 'meaningZh' | 'usage' | 'cueFamily' | 'contexts' | 'sense' | 'extra' | 'promptFr' | 'cardTypes' | 'topics' | 'frame'> & Partial<Pick<Note, 'answerFr'>>, isConcept: (c: string) => boolean): GapKey[] {
   if (n.frame) return [];
   const out: GapKey[] = [];
   const explained = !!(n.usage?.trim() || n.cueFamily?.trim() || n.contexts?.length || n.sense?.trim() || /(高频|近义|同义|也说|⚠)/.test(n.extra ?? ''));
@@ -299,7 +306,9 @@ export function contentGaps(n: Pick<Note, 'lemma' | 'meaningZh' | 'usage' | 'cue
   if (!/^[\s（(]*[㐀-鿿]/.test(n.meaningZh || '')) out.push('zh');
   if (n.cardTypes.includes('production') && n.promptFr) {
     const hl = [...n.promptFr.matchAll(/\{\{(.*?)\}\}/g)].map((m) => m[1]).join(' ');
-    if (hl.split(/[\s']+/).filter(Boolean).length > 5) out.push('prompt');
+    // 和答案一样的搭档词不算
+    const given = new Set(words(n.answerFr ?? ''));
+    if (hl.split(/[\s']+/).filter((w) => w && !words(w).every((x) => given.has(x))).length > 5) out.push('prompt');
   }
   if (!(n.topics ?? []).some(isConcept)) out.push('concept');
   return out;

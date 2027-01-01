@@ -120,3 +120,20 @@ describe('产出卡首字母提示', () => {
     expect(productionHint("c'est {{peut-être}} vrai")).toBe("c'est p… vrai");
   });
 });
+
+describe('题面和答案共用的词', () => {
+  it('搭档词可以一样，词条的词不行', () => {
+    expect(promptErrors("Ils suivent l'actualité {{grâce aux réseaux sociaux}}.", null, "Ils suivent l'actualité {{par le biais des réseaux sociaux}}.", 'par le biais de qqch')).toEqual([]);
+    expect(promptErrors('Il {{pense réduire les risques}}.', null, 'Il {{réduit les risques}}.', 'réduire qqch').join()).toContain('reduit');
+    // 不规则变位认不出词条（tenir → tiens）：查答案的第一个实词，搭档词仍然可以一样
+    expect(promptErrors("{{J'aime beaucoup cette montre}}.", null, 'Je {{tiens beaucoup à cette montre}}.', 'tenir à qqch / qqn')).toEqual([]);
+    expect(promptErrors('Je {{tiens fort à cette montre}}.', null, 'Je {{tiens beaucoup à cette montre}}.', 'tenir à qqch / qqn').join()).toContain('tiens');
+    expect(promptErrors('Il {{va bien}}.', null, 'Il {{va bien}}.', 'se porter bien')[0]).toBeTruthy();
+  });
+  it('首字母只遮题面上没有的部分；背面把已经给出的词标淡', () => {
+    const p = "Il m'a répondu {{d'un air supérieur}}.", a = "Il {{m'a répondu d'un ton méprisant}}.";
+    expect(productionHint(a, p)).toBe("Il m'a répondu d'u… t… m….");
+    const v = cardView('production', note({ promptFr: p, answerFr: a, intentZh: '用轻蔑的语气' }), S, L);
+    expect(html(v.answers[0].text)).toBe(`Il <b class="cloze"><span class="given">m&#x27;a répondu </span>d&#x27;un ton méprisant</b>.`);
+  });
+});

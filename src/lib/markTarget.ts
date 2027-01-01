@@ -143,3 +143,23 @@ export function autoMark(sentence: string, lemma: string, lemmatize?: Lemmatize)
   }
   return fromTokens(toks.map((t, i) => ({ ...t, on: t.word && on.has(wordPos.indexOf(i)) })));
 }
+
+/**
+ * 辨析卡的空只盖词条：例句标的是整块（au-dessous de zéro），选项却只有词条（au-dessous de qqch），
+ * 搭档 zéro 要留在句子里，题目才完整。返回 {{…}} 里词条前面、后面多出来的部分；词条的首词 / 尾词认不出来时那一边不动
+ */
+export function partnerEdges(target: string, lemma: string): { head: string; tail: string } {
+  const toks = toTokens(target);
+  const wordPos = toks.map((t, i) => (t.word ? i : -1)).filter((i) => i >= 0);
+  const words = wordPos.map((i) => toks[i].t);
+  const lw = lemmaWords(lemma.replace(/\([^)]*\)|（[^）]*）/g, ' ').split(/[;,；，/｜|=]|\svs\.?\s/)[0]);
+  const r = lw.length ? align(words, lw) : null;
+  if (!r) return { head: '', tail: '' };
+  const lo = Math.min(...r.idx), hi = Math.max(...r.idx);
+  const join = (a: number, b: number) => toks.slice(a, b).map((t) => t.t).join('');
+  let from = matches(lw[0], words[lo]) ? lo : 0;
+  // 词条前面的冠词、代词、助动词跟着词条走，留在空里（免得露出阴阳性、是不是代动词）
+  while (from > 0 && (FUNC.has(lower(words[from - 1])) || AUX.has(norm(words[from - 1])))) from--;
+  const to = matches(lw[lw.length - 1], words[hi]) ? hi : words.length - 1;
+  return { head: join(0, wordPos[from]), tail: join(wordPos[to] + 1, toks.length) };
+}

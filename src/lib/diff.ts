@@ -82,13 +82,76 @@ export function diffWords(typed: string, expected: string): DiffOp[] {
   return out;
 }
 
-/** 写的是整句还是只写了要换的那部分：词数接近整句时和整句比，否则只和答案的高亮部分比 */
-export function pickReference(typed: string, answerFr: string): { ref: string; whole: boolean } {
-  const plain = answerFr.replace(/\{\{(.*?)\}\}/g, (_, x: string) => x.split('::')[0]);
-  const targets = [...answerFr.matchAll(/\{\{(.*?)\}\}/g)].map((m) => m[1].split('::')[0]);
-  if (!targets.length) return { ref: plain, whole: true };
-  const t = tokens(typed).length, whole = tokens(plain).length, part = tokens(targets.join(' ')).length;
-  return Math.abs(t - whole) < Math.abs(t - part) ? { ref: plain, whole: true } : { ref: targets.join(' '), whole: false };
+const unmark = (s: string) => s.replace(/\{\{(.*?)\}\}/g, (_, x: string) => x.split('::')[0]);
+const isPunct = (t: string) => /^[^\p{L}\d]+$/u.test(t);
+
+/** 两串词开头、结尾各有几个词一样（不重叠） */
+function sharedEnds(a: { head: string[]; tail: string[] }, b: string[]): [number, number] {
+  const eq = (x: string | undefined, y: string) => x !== undefined && norm(x) === norm(y);
+  let p = 0;
+  while (p < b.length && eq(a.head[p], b[p])) p++;
+  let s = 0;
+  while (s < b.length - p && eq(a.tail[a.tail.length - 1 - s], b[b.length - 1 - s])) s++;
+  return [p, s];
+}
+/** 去掉前 p 个、后 s 个词后剩下的那段在原文里的位置；什么都不剩返回 null */
+function sliceOf(plain: string, p: number, s: number): { start: number; end: number } | null {
+  const text = plain.replace(/’/g, "'");
+  const pos: Array<[number, number]> = [];
+  let at = 0;
+  for (const t of tokens(text)) { const i = text.indexOf(t, at); pos.push([i, i + t.length]); at = i + t.length; }
+  const last = pos.length - s - 1;
+  return p <= last ? { start: pos[p][0], end: pos[last][1] } : null;
+}
+
+/**
+ * 产出卡真正要写的部分：答案句里题面高亮外已经给出的词（il m'a répondu {{d'un air supérieur}} 的 m'a répondu）不用再写，
+ * 哪怕答案的高亮为了记整块把它们也包了进去（{{m'a répondu d'un ton méprisant}}）。返回它在答案句（去掉 {{}}）里的位置
+ */
+export function expectedRange(promptFr: string | null | undefined, answerFr: string): { start: number; end: number } | null {
+  const first = promptFr?.indexOf('{{') ?? -1, last = promptFr?.lastIndexOf('}}') ?? -1;
+  if (!promptFr || first < 0 || last < first) return null;
+  const plain = unmark(answerFr);
+  const [p, s] = sharedEnds({ head: tokens(promptFr.slice(0, first)), tail: tokens(promptFr.slice(last + 2)) }, tokens(plain));
+  return sliceOf(plain, p, s);
+}
+
+/** 可以拿来对照的几种写法：要写的部分、答案的整个高亮、整句；minimal 是题面高亮里和答案重复的词也省掉（grâce aux réseaux sociaux → 只写 par le biais des） */
+function references(answerFr: string, promptFr?: string | null) {
+  const plain = unmark(answerFr);
+  const marked = [...answerFr.matchAll(/\{\{(.*?)\}\}/g)].map((m) => m[1].split('::')[0]).join(' ');
+  const core = expectedRange(promptFr, answerFr);
+  let minimal: string | null = null;
+  if (core && promptFr) {
+    const t = tokens(unmark(promptFr));
+    const r = sliceOf(plain, ...sharedEnds({ head: t, tail: t }, tokens(plain)));
+    minimal = r && plain.slice(r.start, r.end);
+  }
+  return { plain, marked: marked || null, core: core && plain.slice(core.start, core.end), minimal };
+}
+/** 标点不算，逐词一样（重音也要对，大小写不管） */
+const sameWords = (a: string, b: string) => {
+  const w = (s: string) => tokens(s).filter((t) => !isPunct(t)).map(norm).join(' ');
+  return !!w(a) && w(a) === w(b);
+};
+
+/** 和哪种写法比：差别最少的那种。只写了最短替换时，完全一样才和它比（否则看不出漏了什么） */
+export function pickReference(typed: string, answerFr: string, promptFr?: string | null): { ref: string; whole: boolean } {
+  const { plain, marked, core, minimal } = references(answerFr, promptFr);
+  if (minimal && sameWords(typed, minimal)) return { ref: minimal, whole: false };
+  const cands = [core, marked].filter((x): x is string => !!x).map((ref) => ({ ref, whole: false }));
+  let best = { ref: plain, whole: true }, min = Infinity;
+  for (const c of [...cands, { ref: plain, whole: true }]) {
+    const n = summarize(diffWords(typed, c.ref)).total;
+    if (n < min) { min = n; best = c; }
+  }
+  return best;
+}
+
+/** 写得完全正确：要写的部分、答案的整个高亮或整句，一字不差。只给中文意图的题（没有法语题面）要写出整句 */
+export function isPerfect(typed: string, answerFr: string, promptFr?: string | null): boolean {
+  const { plain, marked, core } = references(answerFr, promptFr);
+  return (promptFr ? [core, marked, plain] : [plain]).some((x) => !!x && sameWords(typed, x));
 }
 
 export function summarize(ops: DiffOp[]): { total: number; accent: number; gender: number; small: number; smallPairs: string[] } {

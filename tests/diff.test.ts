@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffWords, pickReference, summarize, tokens } from '../src/lib/diff';
+import { diffWords, expectedRange, isPerfect, pickReference, summarize, tokens } from '../src/lib/diff';
 
 describe('产出卡逐词对照', () => {
   it('分词：省音单独成词，弯撇号统一', () => {
@@ -33,5 +33,31 @@ describe('产出卡逐词对照', () => {
     expect(ops).toContainEqual({ op: 'sub', typed: 'mecontente', expected: 'déplaire', kind: 'word' });
     expect(ops).toContainEqual({ op: 'missing', expected: '.' });
     expect(ops.some((o) => o.op === 'sub' && o.expected === '.')).toBe(false);
+  });
+});
+
+describe('只考题面高亮要换的部分', () => {
+  const p = "Quand j'ai posé ma question, il m'a répondu {{d'un air supérieur}}.";
+  const a = "Quand j'ai posé ma question, il {{m'a répondu d'un ton méprisant}}.";
+  const core = (q: string, x: string) => { const r = expectedRange(q, x)!; return x.replace(/[{}]/g, '').slice(r.start, r.end); };
+  it('答案高亮里题面已经写出来的词不用再写', () => {
+    expect(core(p, a)).toBe("d'un ton méprisant");
+    expect(summarize(diffWords("d'un ton méprisant", pickReference("d'un ton méprisant", a, p).ref)).total).toBe(0);
+    expect(core('Je dois {{partir}}.', 'Je dois {{m’en aller}}.')).toBe('m’en aller');
+    expect(expectedRange(null, a)).toBeNull();
+  });
+  it('要写的部分、整个高亮、整句都算全对；错一个重音、漏一个介词不算', () => {
+    for (const t of ["d'un ton méprisant", "m'a répondu d'un ton méprisant", "Quand j'ai posé ma question, il m'a répondu d'un ton méprisant", "D’un ton méprisant."]) expect(isPerfect(t, a, p), t).toBe(true);
+    for (const t of ["d'un ton meprisant", 'un ton méprisant', 'ton méprisant', '', '.']) expect(isPerfect(t, a, p), t).toBe(false);
+  });
+  it('搭档词两边一样时，只写要换的那几个词：对照算对，但不算全对', () => {
+    const q = "Ils suivent l'actualité {{grâce aux réseaux sociaux}}.", x = "Ils suivent l'actualité {{par le biais des réseaux sociaux}}.";
+    expect(pickReference('par le biais des', x, q).ref).toBe('par le biais des');
+    expect(isPerfect('par le biais des', x, q)).toBe(false);
+    expect(isPerfect('par le biais des réseaux sociaux', x, q)).toBe(true);
+  });
+  it('只有中文意图的题要写整句', () => {
+    expect(isPerfect('ma lettre', 'Voici {{ma lettre}}.', null)).toBe(false);
+    expect(isPerfect('voici ma lettre', 'Voici {{ma lettre}}.', null)).toBe(true);
   });
 });

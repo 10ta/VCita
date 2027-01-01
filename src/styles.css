@@ -85,6 +85,8 @@ button.c-new { font: inherit; background: none; border: none; padding: 0; cursor
 .review-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px 20px 26px; text-align: center; }
 .question { font-family: var(--serif); font-size: 30px; font-weight: 700; margin: 6px 0 10px; display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* 考查部分：和编辑页标记一样的橙色底，正面、答案、词库、预览统一 */
+/* 产出卡答案：整块里题面已经给出的词，淡一些 */
+b.cloze .given { color: var(--text); opacity: .7; font-weight: 500; }
 b.cloze { color: var(--accent); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; font-weight: 700; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .show-btn { width: 100%; margin-top: 22px; padding: 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); cursor: pointer; font-family: var(--mono); }
 .answer { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 14px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
